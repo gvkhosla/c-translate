@@ -1,3 +1,4 @@
+import { Effect } from 'effect';
 import type { StudioConfig } from '../bridge.js';
 import type { Card } from '../domain.js';
 type Button =
@@ -227,16 +228,26 @@ export function ask(
   accept: string,
   destructive = false,
 ) {
-  const dialog = $('dialog');
-  if (dialog.open) return Promise.resolve(false);
-  $('dialogLabel').textContent = label;
-  $('dialogTitle').textContent = title;
-  $('dialogBody').textContent = body;
-  $('agree').textContent = accept;
-  $('agree').classList.toggle('danger', destructive);
-  dialog.showModal();
-  return new Promise<boolean>((resolve) => {
-    answerDialog = resolve;
+  return Effect.async<boolean>((resume) => {
+    const dialog = $('dialog');
+    if (dialog.open) {
+      resume(Effect.succeed(false));
+      return;
+    }
+    $('dialogLabel').textContent = label;
+    $('dialogTitle').textContent = title;
+    $('dialogBody').textContent = body;
+    $('agree').textContent = accept;
+    $('agree').classList.toggle('danger', destructive);
+    const respond = (accepted: boolean) => resume(Effect.succeed(accepted));
+    answerDialog = respond;
+    dialog.showModal();
+    return Effect.sync(() => {
+      if (answerDialog === respond) {
+        answerDialog = undefined;
+        dialog.close();
+      }
+    });
   });
 }
 $('agree').onclick = () => closeDialog(true);

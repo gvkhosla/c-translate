@@ -258,13 +258,11 @@ import { io } from '../domain.js';
   }
   const begin = Effect.gen(function* () {
     if (
-      !(yield* call(() =>
-        ask(
-          'Room consent',
-          'Start recording?',
-          'Ask everyone before turning on the microphone. Speech is transcribed on this device. Cloud sketches require separate consent.',
-          'Everyone agrees',
-        ),
+      !(yield* ask(
+        'Room consent',
+        'Start recording?',
+        'Ask everyone before turning on the microphone. Speech is transcribed on this device. Cloud sketches require separate consent.',
+        'Everyone agrees',
       )) ||
       phase !== 'idle'
     )
@@ -313,14 +311,12 @@ import { io } from '../domain.js';
     const s = session;
     if (
       s &&
-      (yield* call(() =>
-        ask(
-          'Session notebook',
-          'Discard this session?',
-          'This clears the transcript and sketch. To keep them, cancel and export the transcript first.',
-          'Discard session',
-          true,
-        ),
+      (yield* ask(
+        'Session notebook',
+        'Discard this session?',
+        'This clears the transcript and sketch. To keep them, cancel and export the transcript first.',
+        'Discard session',
+        true,
       ))
     )
       yield* discardSession(s);
@@ -331,13 +327,11 @@ import { io } from '../domain.js';
     if (!s || phase !== 'recording' || sketchBusy) return;
     if (
       enable &&
-      !(yield* call(() =>
-        ask(
-          'Separate consent',
-          'Enable cloud sketches?',
-          `New transcript text and the prior sketch will be sent to ${config.provider}. Audio stays on this device. Turning this off cannot recall text already shared.`,
-          'Agree and enable',
-        ),
+      !(yield* ask(
+        'Separate consent',
+        'Enable cloud sketches?',
+        `New transcript text and the prior sketch will be sent to ${config.provider}. Audio stays on this device. Turning this off cannot recall text already shared.`,
+        'Agree and enable',
       ))
     )
       return;
