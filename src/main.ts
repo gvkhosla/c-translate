@@ -8,15 +8,15 @@ import {
 } from 'electron';
 import { FileSystem } from '@effect/platform/FileSystem';
 import { DesktopPlatform } from './platform.js';
-import { basename, delimiter, join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { homedir } from 'node:os';
 import { Context, Effect, Layer, ManagedRuntime } from 'effect';
 import { io, failure } from './domain.js';
-import { makeRecordings } from './recordings.js';
+import { makeStudio } from './studio.js';
+import { makeStudioSettings } from './studio-settings.js';
 import { openWhisper, whisperCommand, whisperFiles } from './whisper.js';
-import { makeSketch, type Provider } from './sketch.js';
 import { defaultModel, downloadModel } from './model.js';
-import { firstModel, findProvider } from './installation.js';
+import { findProvider } from './installation.js';
 import type { StudioBridge } from './bridge.js';
 
 app.setName('Meeting Sketch');
@@ -43,90 +43,92 @@ process.env.PATH = [
   .join(delimiter);
 const root = app.getAppPath(),
   origin = 'studio://local';
-let win: BrowserWindow | null = null,
-  selecting = false,
-  unsaved = false;
+let win: BrowserWindow | null = null;
 const shutdown = new AbortController();
 const speech = whisperFiles(
   root,
   app.isPackaged ? process.resourcesPath : undefined,
 );
 const assets = join(root, app.isPackaged ? 'desktop' : 'build/desktop');
-let picked = '',
-  provider: Provider | null = null;
-const preference = () => join(app.getPath('userData'), 'model-path.txt');
-const modelPath = Effect.suspend(() =>
-  firstModel([
-    picked,
-    process.env.MEETING_MODEL,
-    join(app.getPath('userData'), 'models', defaultModel),
-    ...(!app.isPackaged ? [join(root, 'models', defaultModel)] : []),
-  ]),
-);
-const config = Effect.gen(function* () {
-  const path = yield* modelPath;
-  const fs = yield* FileSystem;
-  const problem =
-    !(yield* fs.exists(speech.worker)) || !(yield* fs.exists(speech.addon))
-      ? 'Build the speech engine with npm run native and npm run build.'
-      : !path
-        ? 'Choose a Whisper model to start recording.'
-        : '';
-  return {
-    model: path ? basename(path) : '',
-    provider,
-    ready: !problem,
-    problem,
-  };
-});
-const recordings = Effect.gen(function* () {
-  const services = yield* Effect.context<DesktopPlatform>();
-  return yield* makeRecordings(
-    Effect.gen(function* () {
-      const path = yield* modelPath;
-      if (!path)
-        return yield* Effect.fail(
-          failure('model', 'Choose a local Whisper model first.'),
-        );
-      const worker = yield* openWhisper(
-        whisperCommand(process.execPath, speech, path),
-      );
-      return {
-        decode: worker.decode,
-        sketch: (notes: string, prior: import('./domain.js').Card | null) =>
-          provider
-            ? makeSketch(provider, notes, prior).pipe(Effect.provide(services))
-            : Effect.fail(failure('sketch', 'Sketch provider unavailable.')),
-        onEvent: (event: import('./session.js').SessionEvent) =>
-          Effect.sync(() => {
-            if (event.type === 'line') unsaved = true;
-            if (win && !win.isDestroyed())
-              win.webContents.send('studio:event', event);
-          }),
-      };
-    }).pipe(Effect.provide(services)),
+const studio = Effect.gen(function* () {
+  yield* io('electron', () => app.whenReady());
+  const settings = yield* makeStudioSettings(
+    [speech.worker, speech.addon],
+    join(app.getPath('userData'), 'model-path.txt'),
+    () => [
+      process.env.MEETING_MODEL,
+      join(app.getPath('userData'), 'models', defaultModel),
+      ...(!app.isPackaged ? [join(root, 'models', defaultModel)] : []),
+    ],
+    yield* findProvider,
+  );
+  return yield* makeStudio(
+    settings,
+    (path) => openWhisper(whisperCommand(process.execPath, speech, path)),
+    (event) =>
+      Effect.sync(() => {
+        if (win && !win.isDestroyed())
+          win.webContents.send('studio:event', event);
+      }),
   );
 });
-const Recordings = Context.GenericTag<Effect.Effect.Success<typeof recordings>>(
-  'MeetingSketch/Recordings',
+const Studio = Context.GenericTag<Effect.Effect.Success<typeof studio>>(
+  'MeetingSketch/Studio',
 );
 const runtime = ManagedRuntime.make(
-  Layer.scoped(Recordings, recordings).pipe(
-    Layer.provideMerge(DesktopPlatform),
-  ),
+  Layer.scoped(Studio, studio).pipe(Layer.provideMerge(DesktopPlatform)),
 );
-const host = runtime.runSync(Recordings);
-
-function windowRef() {
-  if (!win || win.isDestroyed()) throw Error('Studio window closed.');
-  return win;
-}
-// Electron is the Promise boundary; application commands stay composable Effects.
+const windowRef = Effect.suspend(() =>
+  win && !win.isDestroyed()
+    ? Effect.succeed(win)
+    : Effect.fail(failure('window', 'Studio window closed.')),
+);
+const pickModel = Effect.gen(function* () {
+  const w = yield* windowRef;
+  const { response } = yield* io('dialog', () =>
+    dialog.showMessageBox(w, {
+      type: 'question',
+      message: 'Choose your local speech model',
+      detail:
+        'Download Whisper large-v3-turbo Q5 (548 MiB), or use an existing whisper.cpp GGML .bin file. After setup, transcription works offline.',
+      buttons: ['Download Whisper', 'Choose file…', 'Cancel'],
+      cancelId: 2,
+    }),
+  );
+  if (response === 0)
+    return yield* downloadModel(
+      join(app.getPath('userData'), 'models'),
+      (v) => {
+        if (!w.isDestroyed()) w.setProgressBar(v);
+      },
+    );
+  if (response === 1) {
+    const result = yield* io('dialog', () =>
+      dialog.showOpenDialog(w, {
+        properties: ['openFile'],
+        filters: [{ name: 'Whisper model', extensions: ['bin'] }],
+      }),
+    );
+    return result.filePaths[0] || '';
+  }
+  return '';
+});
+const exportDestination = Effect.gen(function* () {
+  const w = yield* windowRef;
+  const result = yield* io('dialog', () =>
+    dialog.showSaveDialog(w, {
+      defaultPath: 'meeting-transcript.txt',
+      filters: [{ name: 'Text', extensions: ['txt'] }],
+    }),
+  );
+  return result.canceled ? undefined : result.filePath;
+});
+// Electron is the Promise boundary. Arguments are still untrusted after sender validation.
 type Command = Exclude<keyof StudioBridge, 'onEvent'>;
 function handle<K extends Command, E>(
   name: K,
   fn: (
-    ...args: Parameters<StudioBridge[K]>
+    ...args: unknown[]
   ) => Effect.Effect<Awaited<ReturnType<StudioBridge[K]>>, E, DesktopPlatform>,
 ) {
   ipcMain.handle('studio:' + name, (e, ...args) => {
@@ -136,121 +138,12 @@ function handle<K extends Command, E>(
       e.senderFrame !== win.webContents.mainFrame ||
       !e.senderFrame.url.startsWith(origin + '/')
     )
-      throw Error('Unknown studio window.');
-    return runtime.runPromise(fn(...(args as Parameters<StudioBridge[K]>)), {
-      signal: shutdown.signal,
-    });
+      throw failure('window', 'Unknown studio window.');
+    return runtime.runPromise(fn(...args), { signal: shutdown.signal });
   });
 }
-handle('config', () => config);
-handle('chooseModel', () =>
-  Effect.gen(function* () {
-    if ((yield* host.active) || selecting)
-      return yield* Effect.fail(
-        failure(
-          'model',
-          'Finish the current operation before choosing a model.',
-        ),
-      );
-    selecting = true;
-    return yield* Effect.gen(function* () {
-      const w = windowRef();
-      const { response } = yield* io('dialog', () =>
-        dialog.showMessageBox(w, {
-          type: 'question',
-          message: 'Choose your local speech model',
-          detail:
-            'Download Whisper large-v3-turbo Q5 (548 MiB), or use an existing whisper.cpp GGML .bin file. After setup, transcription works offline.',
-          buttons: ['Download Whisper', 'Choose file…', 'Cancel'],
-          cancelId: 2,
-        }),
-      );
-      let path = '';
-      if (response === 0)
-        path = yield* downloadModel(
-          join(app.getPath('userData'), 'models'),
-          (v) => {
-            if (!w.isDestroyed()) w.setProgressBar(v);
-          },
-        );
-      if (response === 1) {
-        const result = yield* io('dialog', () =>
-          dialog.showOpenDialog(w, {
-            properties: ['openFile'],
-            filters: [{ name: 'Whisper model', extensions: ['bin'] }],
-          }),
-        );
-        path = result.filePaths[0] || '';
-      }
-      if (path) {
-        yield* (yield* FileSystem).writeFileString(preference(), path, {
-          mode: 0o600,
-        });
-        picked = path;
-      }
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          selecting = false;
-        }),
-      ),
-    );
-  }),
-);
-handle('start', () =>
-  selecting
-    ? Effect.fail(failure('model', 'Model setup in progress.'))
-    : host.start,
-);
-handle('push', (pcm: unknown, start: unknown, shareable: unknown) =>
-  pcm instanceof Int16Array &&
-  pcm.length > 0 &&
-  pcm.length <= 320000 &&
-  typeof start === 'number' &&
-  Number.isFinite(start) &&
-  start >= 0
-    ? host.push(pcm, start, shareable === true)
-    : Effect.fail(failure('recording', 'Invalid audio segment.')),
-);
-handle('setSketch', (on: unknown) =>
-  typeof on === 'boolean' && (!on || provider)
-    ? host.setSketch(on)
-    : Effect.fail(
-        failure(
-          'sketch',
-          'Install and sign in to a supported sketch CLI first.',
-        ),
-      ),
-);
-handle('stop', () => host.stop);
-const discard = host.discard.pipe(
-  Effect.tap(() =>
-    Effect.sync(() => {
-      unsaved = false;
-    }),
-  ),
-);
-handle('discard', () => discard);
-handle('exportText', (text: unknown) =>
-  Effect.gen(function* () {
-    if (typeof text !== 'string' || text.length > 16_000_000)
-      return yield* Effect.fail(failure('export', 'Invalid export.'));
-    const result = yield* io('dialog', () =>
-      dialog.showSaveDialog(windowRef(), {
-        defaultPath: 'meeting-transcript.txt',
-        filters: [{ name: 'Text', extensions: ['txt'] }],
-      }),
-    );
-    if (result.canceled || !result.filePath) return false;
-    yield* (yield* FileSystem).writeFileString(result.filePath, text, {
-      mode: 0o600,
-    });
-    unsaved = false;
-    return true;
-  }),
-);
-
 const launch = Effect.gen(function* () {
+  const host = yield* Studio;
   const w = new BrowserWindow({
     title: 'Meeting Sketch',
     width: 1240,
@@ -272,7 +165,7 @@ const launch = Effect.gen(function* () {
   });
   w.on('close', (e) => {
     if (
-      (runtime.runSync(host.active) || unsaved) &&
+      runtime.runSync(host.confirmClose) &&
       dialog.showMessageBoxSync(w, {
         type: 'warning',
         message: 'Close without keeping this session?',
@@ -287,21 +180,24 @@ const launch = Effect.gen(function* () {
   });
   w.on('closed', () => {
     win = null;
-    runtime.runFork(discard);
+    runtime.runFork(host.discard);
   });
   w.webContents.on('render-process-gone', () => {
-    runtime.runFork(discard);
+    runtime.runFork(host.discard);
   });
   yield* io('window', () => w.loadURL(origin + '/'));
 });
 const bootstrap = Effect.gen(function* () {
-  yield* io('electron', () => app.whenReady());
+  const host = yield* Studio;
+  handle('config', () => host.config);
+  handle('chooseModel', () => host.chooseModel(pickModel));
+  handle('start', () => host.start);
+  handle('push', host.push);
+  handle('setSketch', host.setSketch);
+  handle('stop', () => host.stop);
+  handle('discard', () => host.discard);
+  handle('exportText', (text) => host.exportText(text, exportDestination));
   const fs = yield* FileSystem;
-  picked = yield* fs.readFileString(preference()).pipe(
-    Effect.map((s) => s.trim()),
-    Effect.orElseSucceed(() => ''),
-  );
-  provider = yield* findProvider;
   const types: Record<string, string> = {
     '/': 'text/html',
     '/style.css': 'text/css',
