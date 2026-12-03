@@ -27,10 +27,7 @@ runMain(
     yield* fs.copy('build/desktop', join(stage, 'desktop'));
     yield* fs.copy('build/licenses', stage);
     yield* fs.copyFile('LICENSE', join(stage, 'LICENSE'));
-    yield* fs.copyFile(
-      '.native/build/whisper-LICENSE',
-      join(stage, 'LICENSE-whisper.cpp'),
-    );
+    yield* fs.copy('.native/build-binding/licenses', stage);
     yield* fs.writeFileString(
       join(stage, 'package.json'),
       JSON.stringify({
@@ -60,7 +57,10 @@ runMain(
         prune: false,
         asar: true,
         electronVersion: devDependencies.electron,
-        extraResource: [resolve('.native/build/out/meeting-asr')],
+        extraResource: [
+          resolve('build/native-worker.cjs'),
+          resolve('.native/build-binding/out/whisper.node'),
+        ],
         extendInfo: {
           LSMinimumSystemVersion: '14.0',
           NSMicrophoneUsageDescription:

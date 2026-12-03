@@ -1,15 +1,34 @@
 import { Command, type CommandExecutor } from '@effect/platform';
 import { Chunk, Effect, Option, Queue, Stream } from 'effect';
+import { join } from 'node:path';
 import { failure } from './domain.js';
+
+// A packaged Node-mode Electron child cannot use app.asar as its entry point.
+export const whisperFiles = (root: string, resources?: string) => ({
+  worker: join(resources ?? join(root, 'build'), 'native-worker.cjs'),
+  addon: join(
+    resources ?? join(root, '.native/build-binding/out'),
+    'whisper.node',
+  ),
+});
+
+export const whisperCommand = (
+  executable: string,
+  files: ReturnType<typeof whisperFiles>,
+  model: string,
+) =>
+  Command.make(executable, files.worker, model, files.addon).pipe(
+    Command.env({ ELECTRON_RUN_AS_NODE: '1' }),
+  );
 
 const killWorker = (proc: CommandExecutor.Process) =>
   proc.kill('SIGKILL').pipe(Effect.whenEffect(proc.isRunning), Effect.ignore);
 
 /** Own the child before waiting for its ready frame, so cancelling warmup cannot orphan it. */
-export const openWhisper = (binary: string, model: string) =>
+export const openWhisper = (command: Command.Command) =>
   Effect.gen(function* () {
     const proc = yield* Effect.acquireRelease(
-      Command.start(Command.make(binary, model)).pipe(
+      Command.start(command).pipe(
         Effect.mapError(() =>
           failure('whisper', 'Cannot launch local Whisper worker.'),
         ),

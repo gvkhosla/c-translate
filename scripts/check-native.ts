@@ -3,10 +3,11 @@ import * as NodeContext from '@effect/platform-node/NodeContext';
 import { Effect } from 'effect';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { openWhisper } from '../src/whisper.js';
+import { openWhisper, whisperCommand, whisperFiles } from '../src/whisper.js';
 const wav = await readFile(
-  '.native/build/_deps/whisper_src-src/samples/jfk.wav',
+  '.native/build-binding/_deps/whisper_src-src/samples/jfk.wav',
 );
 let pcm: Int16Array | undefined;
 for (let i = 12; i + 8 <= wav.length; ) {
@@ -26,11 +27,14 @@ await Effect.runPromise(
   Effect.scoped(
     Effect.gen(function* () {
       const worker = yield* openWhisper(
-        resolve('.native/build/out/meeting-asr'),
-        resolve(
-          process.argv[2] ||
-            process.env.MEETING_MODEL ||
-            'models/ggml-large-v3-turbo-q5_0.bin',
+        whisperCommand(
+          createRequire(import.meta.url)('electron') as string,
+          whisperFiles(resolve('.')),
+          resolve(
+            process.argv[2] ||
+              process.env.MEETING_MODEL ||
+              'models/ggml-large-v3-turbo-q5_0.bin',
+          ),
         ),
       );
       for (let pass = 0; pass < 2; pass++) {

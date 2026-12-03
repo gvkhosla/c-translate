@@ -19,7 +19,7 @@ This is a **macOS 14+ Apple Silicon developer build**, locally ad-hoc signed, **
 
 ### Where the data goes
 
-**Transcription works offline after model setup.** A mono microphone stream goes over Electron IPC to a native whisper.cpp worker over private stdio. The model loads once per session; the app does not write audio to disk or use browser speech services. English recognition, one room mic, phrase-level updates. No system audio, remote headset tracks, speaker identification or diarization yet.
+**Transcription works offline after model setup.** A mono microphone stream goes over Electron IPC to a resident Effect TypeScript worker over private stdio. The worker runs in a separate process using the app’s Electron runtime and calls whisper.cpp through a native Node-API addon. The model loads once per session; the app does not write audio to disk or use browser speech services. English recognition, one room mic, phrase-level updates. No system audio, remote headset tracks, speaker identification or diarization yet.
 
 **Sketches are optional and off by default.** Install a current Codex or Claude Code CLI, sign into your eligible subscription, then restart the app. It detects Codex first, then Claude. During recording, **Enable sketches** asks for separate consent before sending new transcript text and the prior sketch to that provider. Audio never goes to the sketch provider. Switching off cannot recall text already sent. No app API key; provider usage limits apply. The actual Codex path has been tested. Claude still needs a successful subscription-backed pilot.
 
@@ -29,14 +29,14 @@ Inspired by Michael Lailey’s idea of visualizing technical discussions *during
 
 ### Development (Mac)
 
-Use Node 22.12+ (tested with 24), npm, CMake 3.24+, and the Apple command-line build tools. First install/build needs internet for dependencies and pinned whisper.cpp source.
+Use Node 22.12+ (tested with 24), npm, CMake 3.24+, and the Apple command-line build tools. First install/build needs internet for dependencies and SHA-256-pinned source archives for the binding and engine.
 
 ```sh
 git clone https://github.com/gvkhosla/meeting-sketch.git
 cd meeting-sketch
 npm ci
-npm run native     # builds one native worker with the Metal kernels embedded
-npm start          # bundles main/preload and launches Electron
+npm run native     # source-builds the macOS 14 arm64 addon with embedded Metal kernels
+npm start          # bundles the TypeScript worker, main/preload and renderer; launches Electron
 ```
 
 Optional: set `MEETING_MODEL=/path/to/ggml-model.bin` or `MEETING_SKETCH_PROVIDER=codex|claude|off` before launch. The app remembers a chosen model path, not meeting contents.
@@ -44,7 +44,7 @@ Optional: set `MEETING_MODEL=/path/to/ggml-model.bin` or `MEETING_SKETCH_PROVIDE
 ```sh
 npm run check      # TypeScript
 npm test           # deterministic stop/discard, backlog, cancellation and consent tests
-npm run smoke:native -- /path/to/ggml-model.bin  # two real decodes, same resident model
+npm run build && npm run smoke:native -- /path/to/ggml-model.bin  # JFK twice in one worker
 npm run package    # creates release/Meeting Sketch-darwin-arm64/Meeting Sketch.app
 ```
 
@@ -54,7 +54,8 @@ npm run package    # creates release/Meeting Sketch-darwin-arm64/Meeting Sketch.
 - `src/main.ts` — Electron composition root: a scoped `Layer` provides recordings through a `ManagedRuntime`. Promises terminate at Electron's handler boundary.
 - `src/renderer/` — `notebook.ts` holds reactive session state in a `SubscriptionRef`; `view.ts` projects it into the DOM. `capture.worklet.ts` runs synchronous PCM segmentation on the audio thread. The desktop app and web demo share one renderer, stylesheet, and offline Inter font.
 - `src/bridge.ts`, `src/preload.ts` — shared sandboxed IPC contract. `src/domain.ts` defines the typed error channel and Effect Schema decoder for untrusted sketch output.
-- `native/worker.cpp`, `src/whisper.ts` — resident whisper.cpp context, bounded PCM frames; no network listener.
+- `src/native-worker.ts`, `src/whisper.ts` — the Effect worker and its parent. One native context per worker, one bounded PCM16 frame per request, no network listener. The packaged app launches its own executable with `ELECTRON_RUN_AS_NODE=1`; `native-worker.cjs` and `whisper.node` live outside `app.asar` in `Contents/Resources`.
+- `native/CMakeLists.txt` — builds the upstream `@fugood/whisper.node` 1.1.3 binding and its pinned whisper.cpp submodule from source. The upstream arm64 npm binary requires macOS 15; **do not substitute that prebuild**. `npm run native` sets the arm64 deployment target to 14.0 and verifies the resulting Mach-O with `vtool`. Running on newer macOS is not a substitute for a pilot on macOS 14 hardware.
 - `src/sketch.ts` — subscription CLI adapters. Only committed phrases enter the sketch lane.
 - `npm run qa:mac` (`scripts/qa-mac.ts`) — optional packaged-app smoke using `agent-browser`, macOS synthetic speech and a synthetic MediaStream. Opt into the real provider test explicitly with `QA_PROVIDER=codex`. No physical microphone is opened by this test.
 

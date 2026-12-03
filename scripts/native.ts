@@ -1,40 +1,53 @@
 import * as Command from '@effect/platform/Command';
-import * as FileSystem from '@effect/platform/FileSystem';
-import { Effect } from 'effect';
-import { resolve } from 'node:path';
+import { Console, Effect } from 'effect';
 import { runCommand, runMain } from './cli.js';
 
 runMain(
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const archive = resolve('.native/whisper-v1.9.6.tar.gz');
-    const cached = yield* fs.exists(archive);
+    if (process.platform !== 'darwin' || process.arch !== 'arm64')
+      return yield* Effect.fail(
+        new Error('Build the speech addon on an Apple Silicon Mac.'),
+      );
+    const dir = '.native/build-binding';
     yield* runCommand(
       Command.make(
         'cmake',
         '-S',
         'native',
         '-B',
-        '.native/build',
+        dir,
         '-DCMAKE_BUILD_TYPE=Release',
-        ...(process.platform === 'darwin'
-          ? ['-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0']
-          : []),
-        ...(cached ? [`-DWHISPER_URL=${archive}`] : []),
+        '-DCMAKE_OSX_ARCHITECTURES=arm64',
+        '-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0',
       ),
     );
     yield* runCommand(
       Command.make(
         'cmake',
         '--build',
-        '.native/build',
+        dir,
         '--target',
-        'meeting-asr',
+        'whisper-addon',
         '--config',
         'Release',
         '--parallel',
         '6',
       ),
     );
+    const info = yield* Command.string(
+      Command.make(
+        'xcrun',
+        'vtool',
+        '-arch',
+        'arm64',
+        '-show-build',
+        `${dir}/out/whisper.node`,
+      ),
+    );
+    if (!/^\s*platform MACOS$/m.test(info) || !/^\s*minos 14\.0$/m.test(info))
+      return yield* Effect.fail(
+        new Error(`Unexpected addon deployment target:\n${info}`),
+      );
+    yield* Console.log(info);
   }),
 );

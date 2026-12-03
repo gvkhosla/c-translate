@@ -13,7 +13,7 @@ import { homedir } from 'node:os';
 import { Context, Effect, Layer, ManagedRuntime } from 'effect';
 import { io, failure } from './domain.js';
 import { makeRecordings } from './recordings.js';
-import { openWhisper } from './whisper.js';
+import { openWhisper, whisperCommand, whisperFiles } from './whisper.js';
 import { makeSketch, type Provider } from './sketch.js';
 import { defaultModel, downloadModel } from './model.js';
 import { firstModel, findProvider } from './installation.js';
@@ -47,9 +47,10 @@ let win: BrowserWindow | null = null,
   selecting = false,
   unsaved = false;
 const shutdown = new AbortController();
-const binary = app.isPackaged
-  ? join(process.resourcesPath, 'meeting-asr')
-  : join(root, '.native/build/out/meeting-asr');
+const speech = whisperFiles(
+  root,
+  app.isPackaged ? process.resourcesPath : undefined,
+);
 const assets = join(root, app.isPackaged ? 'desktop' : 'build/desktop');
 let picked = '',
   provider: Provider | null = null;
@@ -65,11 +66,12 @@ const modelPath = Effect.suspend(() =>
 const config = Effect.gen(function* () {
   const path = yield* modelPath;
   const fs = yield* FileSystem;
-  const problem = !(yield* fs.exists(binary))
-    ? 'Build the native worker with npm run native.'
-    : !path
-      ? 'Choose a Whisper model to start recording.'
-      : '';
+  const problem =
+    !(yield* fs.exists(speech.worker)) || !(yield* fs.exists(speech.addon))
+      ? 'Build the speech engine with npm run native and npm run build.'
+      : !path
+        ? 'Choose a Whisper model to start recording.'
+        : '';
   return {
     model: path ? basename(path) : '',
     provider,
@@ -86,7 +88,9 @@ const recordings = Effect.gen(function* () {
         return yield* Effect.fail(
           failure('model', 'Choose a local Whisper model first.'),
         );
-      const worker = yield* openWhisper(binary, path);
+      const worker = yield* openWhisper(
+        whisperCommand(process.execPath, speech, path),
+      );
       return {
         decode: worker.decode,
         sketch: (notes: string, prior: import('./domain.js').Card | null) =>

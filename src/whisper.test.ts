@@ -1,5 +1,5 @@
 import * as NodeContext from '@effect/platform-node/NodeContext';
-import { FileSystem } from '@effect/platform';
+import { Command, FileSystem } from '@effect/platform';
 import { Effect, Fiber, TestClock, TestContext } from 'effect';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -45,7 +45,9 @@ test(
           const dir = yield* fs.makeTempDirectoryScoped();
           const script = join(dir, 'worker.cjs');
           yield* fs.writeFileString(script, peer);
-          const worker = yield* openWhisper(process.execPath, script);
+          const worker = yield* openWhisper(
+            Command.make(process.execPath, script),
+          );
           const pcm = Int16Array.of(10, -20, 30).subarray(1);
           assert.match(
             (yield* Effect.flip(worker.decode(new Int16Array()))).message,
@@ -82,7 +84,9 @@ test(
       process.stdout.write(Buffer.from([5, 0, 0, 0, ...Buffer.from('ready')]));
       process.stdin.resume();`,
           );
-          const worker = yield* openWhisper(process.execPath, script);
+          const worker = yield* openWhisper(
+            Command.make(process.execPath, script),
+          );
           const pcm = Int16Array.of(5);
           const decode = yield* Effect.fork(worker.decode(pcm));
           yield* TestClock.adjust('2 minutes');
@@ -121,7 +125,7 @@ test(
       setInterval(() => {}, 60000);`,
           );
           const warmup = yield* Effect.fork(
-            Effect.scoped(openWhisper(process.execPath, script)),
+            Effect.scoped(openWhisper(Command.make(process.execPath, script))),
           );
           while (!(yield* fs.exists(pidFile))) yield* Effect.sleep('10 millis');
           const pid = Number(yield* fs.readFileString(pidFile));
