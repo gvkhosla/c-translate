@@ -2,11 +2,11 @@
 
 A Mac app built with **TypeScript, Effect, Electron, and native whisper.cpp**.
 
-**A local transcript on the left. What the room might mean on the right.** Record a product discussion on your Mac; Whisper transcribes it on-device. If everyone opts in, a separate sketch turns a proposal into a small flow and lets the room correct it before moving on. The interpretation never overwrites the transcript.
+**Catch two meanings of the same word before the meeting moves on.** With everyone’s permission, the live board shows a short reading in the room’s product language. If a term could change the outcome, the board puts the two possibilities side by side and asks a distinguishing question. A spoken clarification revises the board; a facilitator can also record the room’s own wording locally without changing the transcript or sending that note to a provider.
 
-[**Try the example in your browser**](https://gvkhosla.github.io/meeting-sketch/) · [Download for Apple Silicon](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.3.0-desktop-preview) · [MIT license](LICENSE)
+[**Try the example in your browser**](https://gvkhosla.github.io/meeting-sketch/) · [Download for Apple Silicon](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.4.0-desktop-preview) · [MIT license](LICENSE)
 
-![Meeting Sketch’s scripted demo. A timestamped cancellation proposal is shown beside a flow and the question “Does access end immediately, or at the end of the paid period?”](artwork/studio.png)
+![The live board asks whether canceling a plan ends access immediately or keeps access through the paid period.](artwork/studio.png)
 
 ## Try it
 
@@ -21,7 +21,7 @@ This is a **macOS 14+ Apple Silicon developer build**, locally ad-hoc signed, **
 
 **Transcription works offline after model setup.** A mono microphone stream goes over Electron IPC to a resident Effect TypeScript worker over private stdio. The worker runs in a separate process using the app’s Electron runtime and calls whisper.cpp through a native Node-API addon. The model loads once per session; the app does not write audio to disk or use browser speech services. English recognition, one room mic, phrase-level updates. No system audio, remote headset tracks, speaker identification or diarization yet.
 
-**Sketches are optional and off by default.** Install a current Codex or Claude Code CLI, sign into your eligible subscription, then restart the app. It detects Codex first, then Claude. During recording, **Enable sketches** asks for separate consent before sending new transcript text and the prior sketch to that provider. Audio never goes to the sketch provider. Switching off cannot recall text already sent. No app API key; provider usage limits apply. The actual Codex path has been tested. Claude still needs a successful subscription-backed pilot.
+**Sketches are optional and off by default.** Install a current Codex or Claude Code CLI, sign into your eligible subscription, then restart the app. It detects Codex first, then Claude. During recording, **Enable sketches** asks for separate consent before sending each new phrase, up to two earlier phrases from the same opt-in, and the prior sketch to that provider. Audio never goes to the sketch provider. Switching off cannot recall text already sent. No app API key; provider usage limits apply. The actual Codex path has been tested. Claude still needs a successful subscription-backed pilot.
 
 ## Build with us
 
@@ -59,4 +59,4 @@ npm run package    # creates release/Meeting Sketch-darwin-arm64/Meeting Sketch.
 - `src/sketch.ts` — subscription CLI adapters. Only committed phrases enter the sketch lane.
 - `npm run qa:mac` (`scripts/qa-mac.ts`) — optional packaged-app smoke using `agent-browser`, macOS synthetic speech and a synthetic MediaStream. Opt into the real provider test explicitly with `QA_PROVIDER=codex`. No physical microphone is opened by this test.
 
-Real-room noise, overlapping speakers, and physical microphone permission flows on a second Mac are the next pilot, not claims this preview has proven.
+Run the [two-person alignment pilot](docs/alignment-pilot.md) to measure whether people notice a mismatch earlier than with a transcript alone. For a synthetic provider check, `npx tsx scripts/check-alignment.ts --live codex` explicitly uses a signed-in subscription. A passing model evaluation is not evidence that a real team noticed a misunderstanding sooner.
