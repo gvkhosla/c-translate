@@ -303,6 +303,7 @@ const bootstrap = Effect.gen(function* () {
     '/style.css': 'text/css',
     '/app.js': 'text/javascript',
     '/capture.js': 'text/javascript',
+    '/fonts/inter-latin.woff2': 'font/woff2',
   };
   protocol.handle('studio', (req) =>
     runtime.runPromise(
@@ -315,7 +316,7 @@ const bootstrap = Effect.gen(function* () {
         );
         return new Response(new Uint8Array(body), {
           headers: {
-            'Content-Type': types[u.pathname] + '; charset=utf-8',
+            'Content-Type': types[u.pathname],
             'Content-Security-Policy':
               "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; worker-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'",
           },
