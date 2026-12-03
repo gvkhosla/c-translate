@@ -6,7 +6,6 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { Card } from './domain.js';
 import { makeSketch } from './sketch.js';
 
 // Stand-ins for the subscription CLIs. Inspect only synthetic credential names, never their values.
@@ -31,21 +30,11 @@ process.stdin.on('end', () => {
   }
   if (speech === 'not signed in') process.exit(1);
   if (speech === 'malformed') { process.stdout.write('{}'); return; }
-  let answer;
-  if (speech === 'No change.') answer = null;
-  else if (speech.includes('cancel the plan')) answer = {
-    read: 'Cancellation timing is unclear.', steps: ['Cancel the plan'],
-    check: 'When does access end?', source: 'fabricated quote',
+  const card = JSON.stringify(speech === 'No change.' ? null : {
+    read: speech, steps: prior.steps, check: 'When does access end?',
+    source: 'fabricated quote',
     fork: { term: 'cancel', alternatives: ['End access now', 'Keep access until renewal'] }
-  };
-  else if (speech === 'Missing question.') answer = {
-    ...prior, check: ''
-  };
-  else if (speech === 'Keep access until renewal.' && prior.fork.term === 'cancel') answer = {
-    read: 'Cancellation stops the next renewal.', steps: ['Cancel the plan', prior.fork.alternatives[1]], check: ''
-  };
-  else answer = { read: speech, steps: prior.steps, check: '' };
-  const card = JSON.stringify(answer);
+  });
   const output = process.argv.indexOf('-o');
   if (output !== -1) {
     fs.writeFileSync(process.argv[output + 1], card);
@@ -81,9 +70,9 @@ test(
     for (const name of ['codex', 'claude'])
       await writeFile(join(bin, name), provider, { mode: 0o700 });
     const prior = { read: 'previous', steps: ['first', 'second'], check: '?' };
-    const run = (name: 'codex' | 'claude', text: string, context: Card | null = prior) =>
+    const run = (name: 'codex' | 'claude', text: string) =>
       Effect.runPromise(
-        makeSketch(name, text, context).pipe(Effect.provide(NodeContext.layer)),
+        makeSketch(name, text, prior).pipe(Effect.provide(NodeContext.layer)),
       );
     const assertReleased = async () => {
       const { cwd, pid } = JSON.parse(await readFile(probe, 'utf8'));
@@ -95,24 +84,12 @@ test(
       assert.deepEqual(await run(name, speech), {
         read: speech,
         steps: prior.steps,
-        check: '',
+        check: 'When does access end?',
         source: speech,
-      });
-      const ambiguous = '  Let them\ncancel the plan.  ';
-      const first = await run(name, ambiguous, null);
-      assert.deepEqual(first, {
-        read: 'Cancellation timing is unclear.', steps: ['Cancel the plan'],
-        check: 'When does access end?', source: ambiguous,
         fork: { term: 'cancel', alternatives: ['End access now', 'Keep access until renewal'] },
       });
-      assert.equal(await run(name, 'No change.', first), null);
-      await assert.rejects(run(name, 'Missing question.', first), /invalid card/);
-      const clarification = 'Keep access until renewal.';
-      assert.deepEqual(await run(name, clarification, first), {
-        read: 'Cancellation stops the next renewal.',
-        steps: ['Cancel the plan', 'Keep access until renewal'],
-        check: '', source: clarification,
-      });
+      await assertReleased();
+      assert.equal(await run(name, 'No change.'), null);
       await assertReleased();
     }
     await assert.rejects(

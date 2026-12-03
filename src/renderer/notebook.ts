@@ -101,7 +101,6 @@ const sample = [
     text: 'Canceling a plan should stop the next renewal. We shouldn’t charge them again.',
     card: {
       read: 'Renewal is clear. Access is not.',
-      source: 'Canceling a plan should stop the next renewal. We shouldn’t charge them again.',
       fork: { term: 'Canceling a plan', alternatives: ['Stop renewal and end access now', 'Stop renewal but keep paid access'] as const },
       steps: ['Cancel plan', 'Turn off renewal'],
       check: 'Does access end immediately, or at the end of the paid period?',
@@ -112,7 +111,6 @@ const sample = [
     text: 'Right, but keep their access until the end of the period they’ve already paid for.',
     card: {
       read: 'Renewal stops now. Access continues through the paid period.',
-      source: 'Right, but keep their access until the end of the period they’ve already paid for.',
       steps: ['Cancel plan', 'Keep paid access', 'End access at period close'],
       check: '',
     },
@@ -124,7 +122,7 @@ function nextTurn(n: Notebook): Notebook {
   return {
     ...page,
     lines: Chunk.append(page.lines, { start, text }),
-    card,
+    card: { ...card, source: text },
     exported: false,
   };
 }
@@ -545,7 +543,7 @@ export const makeNotebook = (ports: NotebookPorts) =>
       // Deliberately local: a human annotation is neither a spoken phrase nor provider context.
       recordWording: (expected: Card, input: string) => change((n) => {
         const wording = input.trim();
-        if (n.card !== expected || !wording || wording.length > 220 || n.presenting) return n;
+        if (n.card !== expected || !wording || n.presenting) return n;
         return { ...n, roomNote: { subject: expected.read, wording } };
       }),
       clearWording: change(n => n.roomNote ? { ...n, roomNote: null } : n),

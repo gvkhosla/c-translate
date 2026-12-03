@@ -28,14 +28,7 @@ function present(presenting: boolean) {
     : 'Present sketch';
   $('present').setAttribute('aria-pressed', String(presenting));
 }
-type ViewCard = Card & {
-  readonly fork?: {
-    readonly term: string;
-    readonly alternatives: readonly [string, string];
-  };
-  readonly source?: string;
-};
-function draw(card: ViewCard | null) {
+function draw(card: Card | null) {
   const fork = card?.fork;
   const workspace = $('workspace');
   const firstPane = card ? $('sketchPane') : $('transcriptPane');
@@ -58,8 +51,7 @@ function draw(card: ViewCard | null) {
       return li;
     }),
   );
-  const question =
-    card?.check || (fork ? 'Which reading fits what you mean?' : '');
+  const question = card?.check || '';
   $('check').textContent = question;
   $('question').hidden = !question;
   $('present').hidden = !card;
@@ -125,8 +117,7 @@ export function notebookView() {
     if (previous?.card !== n.card) draw(n.card);
     if (previous?.presenting !== n.presenting) present(n.presenting);
     if (previous?.card !== n.card || previous?.presenting !== n.presenting) {
-      const card: ViewCard | null = n.card;
-      const source = n.presenting ? '' : card?.source?.trim();
+      const source = n.presenting ? '' : n.card?.source?.trim();
       $('grounding').hidden = !source;
       $('sourcePhrase').textContent = source || '';
     }

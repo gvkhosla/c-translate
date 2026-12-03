@@ -67,7 +67,7 @@ afterEach(async () => {
 });
 async function setup() {
   const decode = fake<Int16Array, string>();
-  const sketch = fake<{ notes: string; prior: Card | null }, Card | null>();
+  const sketch = fake<{ notes: string; prior: Card | null; recent: readonly string[] }, Card | null>();
   const events = inbox<SessionEvent>();
   const scope = await Effect.runPromise(Scope.make());
   scopes.push(scope);
@@ -75,8 +75,8 @@ async function setup() {
     makeRecordings(
       Effect.succeed({
         decode: (pcm) => io('decode', (signal) => decode.run(pcm, signal)),
-        sketch: (notes, prior) =>
-          io('sketch', (signal) => sketch.run({ notes, prior }, signal)),
+        sketch: (notes, prior, recent) =>
+          io('sketch', (signal) => sketch.run({ notes, prior, recent }, signal)),
         onEvent: (e) => Effect.sync(() => events.send(e)),
       }),
     ).pipe(Scope.extend(scope)),
@@ -199,14 +199,25 @@ test(
     });
     await phrase(1, 'eligible');
     const first = await sketches.next();
-    assert.deepEqual(first.arg, { notes: 'eligible', prior: null });
+    assert.deepEqual(first.arg, { notes: 'eligible', prior: null, recent: [] });
     first.resolve(card);
     assert.deepEqual(await events.next(), { type: 'card', card });
-    await phrase(2, 'revision');
+    for (const [start, notes, recent] of [
+      [2, 'no change', ['eligible']],
+      [3, 'still no change', ['eligible', 'no change']],
+    ] as const) {
+      await phrase(start, notes);
+      const call = await sketches.next();
+      assert.deepEqual(call.arg, { notes, prior: card, recent });
+      call.resolve(null);
+    }
+    await phrase(4, 'revision');
     const revision = await sketches.next();
-    assert.deepEqual(revision.arg, { notes: 'revision', prior: card });
-    await phrase(3, 'queued in old consent');
-    await session.push(pcm(4), 4);
+    assert.deepEqual(revision.arg, {
+      notes: 'revision', prior: card, recent: ['no change', 'still no change'],
+    });
+    await phrase(5, 'queued in old consent');
+    await session.push(pcm(6), 6);
     const oldAudio = await decodes.next();
     await session.setSketch(false);
     await session.setSketch(true);
@@ -215,16 +226,17 @@ test(
     oldAudio.resolve('accepted under old consent');
     assert.deepEqual(await events.next(), {
       type: 'line',
-      start: 4,
+      start: 6,
       text: 'accepted under old consent',
     });
-    await phrase(5, 'fresh');
+    await phrase(7, 'fresh');
     assert.deepEqual((await sketches.next()).arg, {
       notes: 'fresh',
       prior: null,
+      recent: [],
     });
     await session.stop();
-    assert.equal(sketches.history.length, 3);
+    assert.equal(sketches.history.length, 5);
   },
 );
 
@@ -251,6 +263,7 @@ test(
     assert.deepEqual((await sketches.next()).arg, {
       notes: 'new opt-in',
       prior: null,
+      recent: [],
     });
     await session.stop();
     assert.equal(sketches.history.length, 3);

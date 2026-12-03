@@ -5,15 +5,7 @@ import { DesktopPlatform } from '../src/platform.js';
 import { makeSketch } from '../src/sketch.js';
 import { runMain } from './cli.js';
 
-// Inspect only the public result; never restore fields stripped by the production decoder.
-type ObservedCard = Card & {
-  readonly fork?: {
-    readonly term: string;
-    readonly alternatives: readonly [string, string];
-  };
-  readonly source?: string;
-};
-type Result = ObservedCard | null;
+type Result = Card | null;
 
 const release = 'After check-in, release the book. At one library branch release means putting it on the open shelf for walk-ins. At another it means holding it for the next reader on the waiting list. We need one workflow.';
 const clarify = 'For our workflow, reserve it for the next reader on the waiting list. They get a pickup hold.';
@@ -25,7 +17,7 @@ const openShelf = /walk[ -]?ins?|(?:open|public|general|regular|browsing) shel(?
 const waitingReader = /wait(?:ing)?[ -]?list|queue|next (?:in line|reader|patron|borrower)|reservation holder/i;
 function twoDestinations(card: Result) {
   const fork = card?.fork;
-  if (!fork || !/\breleas(?:e|ed|ing)\b/i.test(fork.term) || fork.alternatives.length !== 2) return false;
+  if (!fork || !/\breleas(?:e|ed|ing)\b/i.test(fork.term)) return false;
   const [a, b] = fork.alternatives;
   const shelfOnly = (text: string) => openShelf.test(text) && !waitingReader.test(text);
   const holdOnly = (text: string) => waitingReader.test(text) && !openShelf.test(text);

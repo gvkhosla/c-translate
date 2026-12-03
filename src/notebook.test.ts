@@ -113,7 +113,6 @@ test('human wording stays attributed to the reading, not the transcript or a lat
     const n = yield* notebook;
     const first = (yield* n.read).card!;
     assert.equal(yield* n.recordWording(first, '   '), false);
-    assert.equal(yield* n.recordWording(first, 'x'.repeat(221)), false);
     assert.equal(yield* n.recordWording(first, '  Keep paid access.  '), true);
     yield* n.primary;
     assert.deepEqual((yield* n.read).roomNote, { subject: first.read, wording: 'Keep paid access.' });

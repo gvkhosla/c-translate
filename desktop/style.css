@@ -593,9 +593,6 @@ button.primary.danger {
 #wordingPrivacy {
   margin-top: 5px;
 }
-.presenting :is(#roomClarifier, #clearRoomNote) {
-  display: none;
-}
 #notice {
   margin-bottom: 12px;
   border-left: 3px solid var(--accent);

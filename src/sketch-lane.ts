@@ -1,4 +1,4 @@
-import { Effect, Fiber, Queue, Ref } from 'effect';
+import { Effect, Fiber, Queue, Ref, type Either } from 'effect';
 import type { Card, StudioError } from './domain.js';
 import type { SessionEvent } from './session.js';
 
@@ -34,19 +34,17 @@ export const makeSketchLane = (
     const on = Effect.gen(function* () {
       if (yield* Ref.get(active)) return;
       const consent = Symbol(),
-        queue = yield* Queue.dropping<string>(5),
-        prior = yield* Ref.make<Card | null>(null);
-      // A null card is not a reason to forget what an ambiguous pronoun or term refers to.
-      // The window belongs to this opt-in only, never the notebook transcript.
-      const history = yield* Ref.make<readonly string[]>([]);
+        queue = yield* Queue.dropping<string>(5);
       const worker = yield* Effect.forkIn(
         Effect.gen(function* () {
+          let prior: Card | null = null;
+          // Retain recent phrases even on null replies, only within this opt-in.
+          let history: readonly string[] = [];
           for (;;) {
             const text = yield* Queue.take(queue);
             if ((yield* Ref.get(active))?.consent !== consent) return;
-            const answer = yield* Effect.either(
-              sketch(text, yield* Ref.get(prior), yield* Ref.get(history)),
-            );
+            const answer: Either.Either<Card | null, StudioError> =
+              yield* Effect.either(sketch(text, prior, history));
             if ((yield* Ref.get(active))?.consent !== consent) return;
             if (answer._tag === 'Left') {
               if (yield* detach(consent))
@@ -56,12 +54,9 @@ export const makeSketchLane = (
                 });
               return;
             }
-            yield* Ref.update(history, (recent) => [
-              ...recent.slice(-1),
-              text.slice(0, 1000),
-            ]);
+            history = [...history.slice(-1), text.slice(0, 1000)];
             if (answer.right) {
-              yield* Ref.set(prior, answer.right);
+              prior = answer.right;
               yield* emit({ type: 'card', card: answer.right });
             }
           }
