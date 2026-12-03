@@ -1,4 +1,5 @@
-"""Meeting Sketch: loopback-only bridge to the host's signed-in CLI."""
+"""Meeting Sketch: local Whisper transcription with optional cloud sketches."""
+import local_asr
 import argparse
 import json
 import os
@@ -51,6 +52,10 @@ class Board(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == '/config':
+            return self.reply(200, {'model': self.server.model.name, 'provider': self.server.provider})
+        if self.path == '/capture.js':
+            return self.reply(200, (WEB / 'capture.js').read_bytes(), 'text/javascript')
         if self.path not in ('/', '/app.js', '/style.css'):
             return self.reply(404, {})
         name, mime = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'), '/style.css': ('style.css', 'text/css')}[self.path]
@@ -60,7 +65,21 @@ class Board(BaseHTTPRequestHandler):
         host = f'127.0.0.1:{self.server.server_port}'
         if self.headers.get('Host') != host or self.headers.get('Origin') != 'http://' + host:
             return self.reply(403, {})
+        if self.path == '/transcribe':
+            try:
+                n = int(self.headers.get('Content-Length', 0))
+                if not 0 < n <= local_asr.LIMIT or n % 2: return self.reply(400, {'error': 'Invalid PCM segment.'})
+            except ValueError: return self.reply(400, {})
+            if not local_asr.BUSY.acquire(False): return self.reply(429, {'error': 'Transcriber busy.'})
+            try:
+                pcm = self.rfile.read(n)
+                self.reply(200, {'text': local_asr.transcribe(self.server.model, pcm, self.server.language)})
+            except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
+                self.reply(502, {'error': 'Local decoding failed; check the model and retry.'})
+            finally: local_asr.BUSY.release()
+            return
         if self.path != '/sketch': return self.reply(404, {})
+        if not self.server.provider: return self.reply(403, {'error': 'Cloud sketches disabled on this server.'})
         try:
             n = int(self.headers.get('Content-Length', 0))
             if not 0 < n <= 32000: return self.reply(413, {})
@@ -79,11 +98,16 @@ class Board(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--provider', choices=['codex', 'claude'], default='codex')
+    parser.add_argument('--model', type=Path, default=Path(__file__).parent / 'models/ggml-large-v3-turbo-q5_0.bin')
+    parser.add_argument('--language', default='en', help='Whisper language code, or auto')
+    parser.add_argument('--provider', choices=['codex', 'claude'], help='Allow optional cloud sketches (default: disabled)')
     parser.add_argument('--port', type=int, default=8765)
     args = parser.parse_args()
-    if not shutil.which(args.provider): parser.error(f'Install {args.provider} and sign in first (or open docs/index.html for the sample).')
+    if not shutil.which('whisper-cli') or not args.model.is_file(): parser.error('Install whisper-cli and download a whisper.cpp GGML model. See README → Setup.')
+    if args.provider and not shutil.which(args.provider): parser.error(f'Install {args.provider} and sign in first (or open docs/index.html for the sample).')
     server = ThreadingHTTPServer(('127.0.0.1', args.port), Board)
+    server.model = args.model.resolve()
+    server.language = args.language
     server.provider = args.provider
-    print(f'Meeting Sketch · {args.provider} · http://127.0.0.1:{server.server_port} · Ctrl-C to stop', flush=True)
+    print(f'Local transcription · {server.model.name} · sketches: {args.provider or "off"}\nhttp://127.0.0.1:{server.server_port} · Ctrl-C to stop', flush=True)
     server.serve_forever()

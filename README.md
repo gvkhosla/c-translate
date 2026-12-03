@@ -1,45 +1,52 @@
 # Meeting Sketch
 
-A live whiteboard for the moment two people say “cancel” and mean different things. One person opens the board in a meeting. As the room talks, it turns a proposal into a small flow. A spoken correction revises **the same card**, not a transcript or a list of minutes.
+**A local meeting transcriber with an optional live whiteboard.** Speak into one laptop microphone, read timestamped text as phrases finish, and export a plain-text transcript. No account is needed for transcription. If the room wants it, turn on a sketch that translates a product proposal into a flow and revises it when someone clarifies.
 
-**[Try the 20-second scripted preview](https://gvkhosla.github.io/meeting-sketch/)** → click **Try sample discussion**, then **Hear the correction**. The preview never listens or calls a model. You can also open `docs/index.html` directly from a checkout.
+[Try the two-turn scripted demo](https://gvkhosla.github.io/meeting-sketch/) — the public page uses neither a microphone nor a model. Run locally for real speech.
 
-## Run a real meeting
+## Setup
 
-Requirements: Python 3.9+, desktop Chrome with microphone permission, and a current **Codex CLI** signed in with ChatGPT (`codex login`), or **Claude Code** signed in with an eligible Claude subscription. No app API key, Python packages, or build step. Provider plan limits apply.
+Requires Python 3.9+, `whisper-cli` from [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and a desktop browser with Web Audio (start with Chrome). On a Mac:
 
 ```sh
 git clone https://github.com/gvkhosla/meeting-sketch.git
 cd meeting-sketch
-python3 board.py                 # ChatGPT via Codex
-# or: python3 board.py --provider claude
+brew install whisper-cpp
+python3 get_model.py  # one-time ~560 MiB download; verifies SHA-256
+python3 board.py
 ```
 
-1. Open **http://127.0.0.1:8765** in Chrome. Share this window or put it on a room display.
-2. Ask everyone for consent; click **Start listening**. Say: “Canceling a plan should stop the next renewal.” Pause and let the card appear.
-3. Clarify: “They keep workspace access until the end of the paid period.” Watch the same flow change. Use **Copy card** to take the result into your spec.
+Open **http://127.0.0.1:8765**, get everyone’s consent, and click **Start microphone**. Stop to flush the final phrase. **Export transcript** downloads a `.txt` file. Wait for any queued decoding to finish before exporting the final transcript or closing the tab. Reload starts a new session.
 
-No mic? Expand **Type a proposal or correction**. This uses the real model too. Want only the original copy/paste prompt? [Use the chat skill](skills/sketch-this/SKILL.md).
+The default model is **Whisper large-v3-turbo, Q5 quantized**: a multilingual model with a smaller footprint than full-precision large-v3. It runs locally, including offline after setup. To trade accuracy for lower latency, supply a smaller whisper.cpp GGML model. Model weights are not bundled; see the [model repository](https://huggingface.co/ggerganov/whisper.cpp) for attribution and other sizes.
 
-## What the prototype can hear
+```sh
+python3 board.py --model /path/to/ggml-small.en.bin
+python3 board.py --language fr   # defaults to en; auto also supported
+```
 
-**One laptop microphone, English, in-room first.** On a call it may hear speakers, but it does not capture system audio, remote headphones, or individual Zoom/Meet tracks. Browser speech recognition availability varies by browser, network and OS. Use typed input if unavailable. The board updates after finalized phrases and model inference, not word by word. Check the card before treating it as a decision.
+## The meeting use case
 
-## Data and controls
+Two people agree that “canceling stops renewal.” Do they also agree about when access ends? **Meeting sketch** turns the new transcript into one short interpretation, a flow, and, where useful, a question. “They keep access until period end” updates that same card. The verbatim ASR output stays separate from the model’s interpretation.
 
-Browser speech recognition may send audio to the browser vendor. The local bridge sends batched phrases and the previous card to the selected CLI/model. Only use meeting material approved for both services. The app creates no meeting archive, has no analytics, and does not record audio itself. Provider data policies still apply. The bridge binds only to loopback; **do not expose it on a network**. Share your screen rather than forwarding the local port.
+**Cloud sketches are off by default, on the server as well as in the UI.** To allow them, sign into a supported CLI with an eligible subscription and launch:
 
-**Stop listening** stops capture; already queued phrases can finish. **Clear board** also forgets the visible card and pending text, and discards late results; it cannot retract requests already sent. Ctrl-C stops the server. If a CLI fails, check sign-in and plan limits in its terminal, then use **Retry last update**.
+```sh
+python3 board.py --provider codex   # Codex CLI, signed in with ChatGPT
+# or: python3 board.py --provider claude  # Claude Code subscription
+```
 
-## Build from here
+Then select **Sketch new transcript segments** and confirm with everyone. New text and the prior card go to that provider, never the microphone audio. Existing transcript history is not sent as a batch. Switch sketches off to stop future requests; this cannot recall a request already sent. No app API key. Provider plan limits and data policies apply. The Claude adapter still needs validation with an active eligible plan.
 
-Inspired by Michael Lailey’s idea of visualizing technical product conversations *during* the meeting. The question for our first pilot: **does someone correct a consequential misunderstanding before the team moves on, without being prompted to ask for a diagram?**
+## Boundaries
 
-- **First meeting:** use one real workflow discussion with consent. Note time to first useful sketch, unsolicited corrections, disruptive redraws, and anything the model incorrectly presents as settled. No need to save the transcript.
-- **Next change:** use that evidence. If remote voices are missing, add explicit tab/system audio. If sketches are noisy or late, tune batching before adding more UI. If the language is off, try a short team glossary.
-- **Small code map:** `docs/app.js` handles capture, batching, and card revisions. `board.py` serves the UI and calls the CLI. `docs/` doubles as a static, scripted preview. No framework or database.
-- **Contribute:** [open an issue](https://github.com/gvkhosla/meeting-sketch/issues/new) with a fictional or anonymized exchange and the sketch you expected. Run `python3 -m unittest -v` before changes land.
+- One room microphone; no automatic capture of remote participants on headphones, speaker identification, or separate meeting tracks.
+- Short segments are decoded on pauses or after about 12 seconds of continuous speech. This is phrase-level transcription, not word streaming. Quiet speech may be missed; long turns can split midword. Inference speed depends on hardware. If decoding falls behind, capture stops and the queue drains rather than growing indefinitely.
+- Audio travels only to the loopback server and briefly occupies a temporary WAV for `whisper-cli`. Temporary segment and output files are removed after decoding. The app keeps no archive, analytics, or browser storage. Export is deliberate. Do not expose the server on a network.
+- `docs/capture.js` segments and encodes mono PCM; `local_asr.py` runs local inference; `docs/app.js` keeps transcript and sketch state separate; `board.py` serves both endpoints. No framework or Python dependencies.
 
-Tested with a real Codex subscription and typed corrections. Claude adapter provided; a successful subscription-backed Claude run and a two-person microphone pilot still need confirmation.
+## Build with us
 
-[MIT license](LICENSE).
+Inspired by Michael Lailey’s idea of visualizing technical discussions **in the meeting**. First pilot: can someone correct the diagram *before* the team moves on? Also check missed words, capture-to-text delay and model performance on a real laptop. Open an [issue](https://github.com/gvkhosla/meeting-sketch/issues/new) with a fictional or anonymized exchange, not a private transcript.
+
+Run `python3 -m unittest -v` for the HTTP/privacy regression tests. [MIT license](LICENSE).

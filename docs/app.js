@@ -1,82 +1,76 @@
 'use strict';
 const $ = id => document.getElementById(id);
+const tell = s => $('status').textContent = s;
 const local = location.hostname === '127.0.0.1';
-const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-const say = text => { $('status').textContent = text; };
-let prior = null, version = 0, pending = '', timer, busy = false, epoch = 0, mic = null, failed = false, sampleStep = 0;
+let recorder, sessionStart, provider, queue = [], decoding = false, blocked = false;
+let prior = null, sketchQueue = '', sketchBusy = false, generation = 0;
+const transcript = [];
+function stamp(seconds) {return `${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,'0')}`;}
+function append(seconds,text) {
+  const t = stamp(seconds), p = document.createElement('p'), time = document.createElement('b');
+  time.textContent = t+'  '; p.append(time,document.createTextNode(text)); $('lines').append(p);
+  if ($('lines').lastElementChild && $('lines').scrollHeight - $('lines').scrollTop - $('lines').clientHeight < p.offsetHeight + 80) $('lines').scrollTop = $('lines').scrollHeight;
+  transcript.push(`[${t}] ${text}`); $('empty').hidden = true; $('export').disabled = false;
+}
 function draw(card) {
-  prior = card;
-  $('read').textContent = card.read;
-  $('flow').replaceChildren(...card.steps.map(step => {
-    const li = document.createElement('li'), label = document.createElement('span');
-    label.textContent = step; li.append(label); return li;
-  }));
-  $('revision').textContent = `${sampleStep ? 'Scripted sample' : 'Working sketch'} / ${++version}`;
-  $('check').textContent = card.check ? `Check: ${card.check}` : '';
-  $('copy').hidden = $('clear').hidden = false;
+  prior = card; $('card').hidden = false; $('read').textContent = card.read;
+  $('flow').replaceChildren(...card.steps.map(step => {const li=document.createElement('li'), span=document.createElement('span');span.textContent=step;li.append(span);return li;}));
+  $('check').textContent = card.check ? 'Check: '+card.check : '';
 }
-function schedule() {
-  if (!timer && !busy && !failed && pending) timer = setTimeout(update, 2200);
+async function post(path, body, type) {
+  const r = await fetch(path,{method:'POST',headers:{'Content-Type':type},body});
+  const data = await r.json(); if (!r.ok) throw Error(data.error || `Request failed (${r.status}).`); return data;
 }
-function enqueue(line) {
-  pending = (pending + '\n' + line.trim()).trim().slice(-4000);
-  $('clear').hidden = false; schedule();
+async function sketches() {
+  if (sketchBusy || !sketchQueue || !$('enable').checked) return;
+  sketchBusy = true; const notes=sketchQueue, rev=generation; sketchQueue=''; $('working').textContent='Sketching…';
+  try {const {card}=await post('/sketch',JSON.stringify({notes,prior}),'application/json'); if (generation===rev) {if(card) draw(card); $('working').textContent='';}}
+  catch(e) {if(generation===rev){$('enable').checked=false;sketchQueue='';generation++;$('working').textContent=`Sketches paused: ${e.message} Local transcription continues.`;}}
+  finally {sketchBusy=false; sketches();}
 }
-async function update() {
-  timer = null;
-  if (busy || !pending) return;
-  const notes = pending, generation = epoch;
-  pending = ''; busy = true; say('Sketching…');
+$('enable').onchange = () => {
+  generation++; sketchQueue='';
+  if ($('enable').checked && !confirm(`Send new transcript segments and the prior sketch to ${provider}? Enable only with everyone’s consent.`)) $('enable').checked=false;
+  $('working').textContent=$('enable').checked?'Sketches enabled for new audio.':'Sketches off. Previously sent requests cannot be recalled.';
+};
+async function decode() {
+  if (decoding || blocked) return; decoding=true;
+  try {while (queue.length) {
+    const segment=queue[0], {text}=await post('/transcribe',segment.pcm,'application/octet-stream'); queue.shift();
+    if (text) {append(segment.start,text); if(segment.rev===generation && $('enable').checked){sketchQueue=(sketchQueue+'\n'+text).trim().slice(-4000); sketches();}}
+  }} catch(e) {blocked=true; stop(); $('retry').hidden=false; tell(`Local transcription paused: ${e.message} Retry to keep the queued audio.`);}
+  finally {decoding=false; refresh();}
+}
+function refresh() {
+  $('listen').disabled = blocked || Boolean(recorder?.stopping) || (!recorder && (queue.length>0 || decoding));
+  $('export').disabled = !transcript.length;
+  if (!blocked) tell(recorder?'Listening · microphone on.':queue.length?'Microphone off · finishing local transcription…':'Microphone off.');
+}
+$('retry').onclick=()=>{blocked=false;$('retry').hidden=true;decode();};
+function stop() {if (recorder && !recorder.stopping) {recorder.stopping=true; recorder.node.port.postMessage('flush'); recorder.stream.getTracks().forEach(t=>t.stop()); $('listen').disabled=true;}}
+$('listen').onclick=async()=>{
+  if(recorder){stop();return;}
+  if(!confirm('Does everyone agree to local microphone transcription?'))return;
+  $('listen').disabled=true; let stream, ctx;
   try {
-    const r = await fetch('/sketch', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({notes,prior})});
-    const data = await r.json();
-    if (generation !== epoch) return;
-    if (!r.ok) throw Error(data.error || 'Could not reach the local CLI.');
-    if (data.card) draw(data.card);
-    say(data.card ? 'Sketch updated.' : 'No change to the sketch.');
-  } catch(e) {
-    if (generation !== epoch) return;
-    pending = (notes + '\n' + pending).slice(-4000); failed = true; stop();
-    $('retry').hidden = false; say(`Update paused. ${e.message}`);
-  } finally { busy = false; schedule(); }
-}
-$('retry').onclick = () => { failed = false; $('retry').hidden = true; schedule(); };
-function stop() {
-  const rec = mic; mic = null;
-  if (rec) { rec.onend = rec.onresult = rec.onerror = null; rec.abort(); }
-  $('listen').textContent = 'Start listening';
-}
-function clearBoard() {
-  epoch++; stop(); clearTimeout(timer); timer = null; pending = ''; prior = null; version = sampleStep = 0; failed = false;
-  $('retry').hidden = $('copy').hidden = $('clear').hidden = true;
-  $('flow').replaceChildren(); $('read').textContent = 'What does the room mean?'; $('check').textContent = 'One proposal, drawn as a flow you can correct together.';
-  $('revision').textContent = 'Blank board'; $('sample').textContent = 'Try sample discussion'; $('note').value = ''; say('Microphone off.');
-}
-$('clear').onclick = clearBoard;
-$('listen').onclick = () => {
-  if (mic) { stop(); say('Microphone off. Finishing any queued phrases.'); return; }
-  if (!confirm('Does everyone agree to microphone capture and sending speech to the browser’s speech service and transcript to your selected AI provider?')) return;
-  if (sampleStep) clearBoard();
-  const rec = new Speech(); mic = rec; rec.continuous = true; rec.interimResults = false; rec.lang = 'en-US';
-  rec.onresult = ev => { for (let i=ev.resultIndex; i<ev.results.length; i++) if (ev.results[i].isFinal) enqueue(ev.results[i][0].transcript); };
-  rec.onerror = ev => { if (ev.error === 'no-speech') return; stop(); say(`Microphone off: ${ev.error}. Check browser permissions or type a proposal.`); };
-  rec.onend = () => { if (mic === rec) { try {rec.start();} catch { stop(); say('Capture ended. Start again or use typed input.'); } } };
-  try {rec.start(); $('clear').hidden = false; $('listen').textContent = 'Stop listening'; say('Listening for a product proposal…');} catch { stop(); say('Could not start microphone. Try typing instead.'); }
+    stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false});
+    ctx=new AudioContext({sampleRate:16000}); await ctx.audioWorklet.addModule('capture.js'); await ctx.resume();
+    const source=ctx.createMediaStreamSource(stream), node=new AudioWorkletNode(ctx,'local-capture');
+    const muted=ctx.createGain(); muted.gain.value=0; source.connect(node).connect(muted).connect(ctx.destination);
+    const begin=performance.now(); sessionStart??=begin; const offset=(begin-sessionStart)/1000;
+    recorder={node,stream,stopping:false}; $('listen').textContent='Stop microphone'; refresh();
+    node.port.onmessage=({data})=>{
+      if(data.done){ctx.close(); recorder=null; $('listen').textContent='Start microphone'; refresh(); return;}
+      queue.push({start:offset+data.start,pcm:data.pcm,rev:generation}); decode();
+      if(queue.length>=5 && !recorder?.stopping){stop(); $('privacy').textContent='Capture stopped to let the model catch up. Restart once queued segments finish, or use a smaller model.';}
+    };
+    stream.getAudioTracks()[0].onended=stop;
+  } catch(e){stream?.getTracks().forEach(t=>t.stop()); if(ctx)ctx.close(); recorder=null; $('listen').disabled=false;tell(`Could not open microphone: ${e.message}`);}
 };
-document.querySelector('form').onsubmit = ev => {
-  ev.preventDefault(); const text = $('note').value.trim(); if (!text) return;
-  if (sampleStep) clearBoard(); enqueue(text); $('note').value = ''; say('Added to discussion.');
-};
-$('copy').onclick = async () => { try {await navigator.clipboard.writeText([prior.read, prior.steps.join(' → '), prior.check].filter(Boolean).join('\n')); say('Card copied.');} catch { say('Clipboard unavailable. Select the card text to copy it.'); } };
-$('sample').onclick = () => {
-  if (!sampleStep && (prior || mic || pending || busy) && !confirm('Clear this board and show the scripted sample?')) return;
-  if (sampleStep !== 1) {clearBoard(); sampleStep = 1;
-    draw({read:'Canceling stops the next charge.', steps:['Cancel plan','Renewal off','Access ends when?'], check:'Does workspace access end now or at period end?'});
-    say('Sample speaker: “Canceling should stop the renewal.”'); $('sample').textContent = 'Hear the correction';
-  } else {sampleStep = 2;
-    draw({read:'Cancel now. Keep access until the paid period ends.', steps:['Cancel plan','Keep access','Period ends','Access ends'],check:''});
-    say('Sample speaker: “No, keep access until the end of the paid period.”'); $('sample').textContent = 'Replay sample';
-  }
-};
-if (!local) { $('listen').hidden = $('entry').hidden = true; $('privacy').textContent = 'Scripted preview · no microphone or model calls. Run the local app from the source repo for a real discussion.'; say('Try the two-turn sample.'); }
-else if (!Speech) { $('listen').disabled = true; $('entry').open = true; say('Speech recognition unavailable. Type below or open in desktop Chrome.'); }
+$('export').onclick=()=>{const url=URL.createObjectURL(new Blob([transcript.join('\n')+'\n'],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='meeting-transcript.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);};
+async function init(){
+  if(local){try{const r=await fetch('/config');if(!r.ok)throw Error();const c=await r.json(); provider=c.provider;$('model').textContent=`On device · ${c.model}`;$('listen').disabled=false;$('toggle').hidden=!provider;$('mode').textContent=provider?`Optional: send text (never audio) to ${provider} for live flow sketches.`:'Cloud sketches off. To allow sketches, launch with --provider codex or --provider claude.';}catch{tell('Could not connect to the local server. Run board.py and reload.');}return;}
+  $('listen').hidden=true;$('sample').hidden=false;$('privacy').textContent='Scripted preview. No microphone, model calls or data collection.';$('model').textContent='Sample transcript';tell('Try the two-turn example.');
+  $('sample').onclick=()=>{if(!prior){append(0,'Canceling should stop the renewal.');draw({read:'Cancellation stops renewal.',steps:['Cancel plan','Renewal off','Access ends when?'],check:'Does access end now or at period end?'});$('sample').textContent='Hear the correction';}else{append(6,'Keep access until the end of the paid period.');draw({read:'Access continues through the paid period.',steps:['Cancel plan','Keep access','Period ends','Access ends'],check:''});$('sample').disabled=true;$('sample').textContent='Sample complete';}tell('Scripted sample.');};
+}
+init();
