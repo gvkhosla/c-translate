@@ -4,7 +4,7 @@ A Mac app built with **TypeScript, Effect, Electron, and native whisper.cpp**.
 
 **A local transcript on the left. What the room might mean on the right.** Record a product discussion on your Mac; Whisper transcribes it on-device. If everyone opts in, a separate sketch turns a proposal into a small flow and lets the room correct it before moving on. The interpretation never overwrites the transcript.
 
-[**Try the example in your browser**](https://gvkhosla.github.io/meeting-sketch/) · [Download for Apple Silicon](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.2.2-desktop-preview) · [MIT license](LICENSE)
+[**Try the example in your browser**](https://gvkhosla.github.io/meeting-sketch/) · [Download for Apple Silicon](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.3.0-desktop-preview) · [MIT license](LICENSE)
 
 ![Meeting Sketch’s scripted demo. A timestamped cancellation proposal is shown beside a flow and the question “Does access end immediately, or at the end of the paid period?”](artwork/studio.png)
 
