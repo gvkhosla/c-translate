@@ -6,8 +6,8 @@ import {
   protocol,
   session as browserSession,
 } from 'electron';
-import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { FileSystem } from '@effect/platform/FileSystem';
+import { DesktopPlatform } from './platform.js';
 import { basename, delimiter, join } from 'node:path';
 import { homedir } from 'node:os';
 import { Context, Effect, Layer, ManagedRuntime } from 'effect';
@@ -62,8 +62,10 @@ const modelPath = Effect.suspend(() =>
     ...(!app.isPackaged ? [join(root, 'models', defaultModel)] : []),
   ]),
 );
-const config = Effect.map(modelPath, (path) => {
-  const problem = !existsSync(binary)
+const config = Effect.gen(function*(){
+  const path=yield* modelPath;
+  const fs=yield* FileSystem;
+  const problem = !(yield* fs.exists(binary))
     ? 'Build the native worker with npm run native.'
     : !path
       ? 'Choose a Whisper model to start recording.'
@@ -75,8 +77,9 @@ const config = Effect.map(modelPath, (path) => {
     problem,
   };
 });
-const recordings = makeRecordings(
-  Effect.gen(function* () {
+const recordings = Effect.gen(function*(){
+  const services=yield* Effect.context<DesktopPlatform>();
+  return yield* makeRecordings(Effect.gen(function* () {
     const path = yield* modelPath;
     if (!path)
       return yield* Effect.fail(
@@ -87,7 +90,7 @@ const recordings = makeRecordings(
       decode: worker.decode,
       sketch: (notes: string, prior: import('./domain.js').Card | null) =>
         provider
-          ? makeSketch(provider, notes, prior)
+          ? makeSketch(provider, notes, prior).pipe(Effect.provide(services))
           : Effect.fail(failure('sketch', 'Sketch provider unavailable.')),
       onEvent: (event: import('./session.js').SessionEvent) => {
         if (event.type === 'line') unsaved = true;
@@ -95,12 +98,12 @@ const recordings = makeRecordings(
           win.webContents.send('studio:event', event);
       },
     };
-  }),
-);
+  }).pipe(Effect.provide(services)));
+});
 const Recordings = Context.GenericTag<Effect.Effect.Success<typeof recordings>>(
   'MeetingSketch/Recordings',
 );
-const runtime = ManagedRuntime.make(Layer.scoped(Recordings, recordings));
+const runtime = ManagedRuntime.make(Layer.scoped(Recordings, recordings).pipe(Layer.provideMerge(DesktopPlatform)));
 const host = runtime.runSync(Recordings);
 
 function windowRef() {
@@ -113,7 +116,7 @@ function handle<K extends Command, E>(
   name: K,
   fn: (
     ...args: Parameters<StudioBridge[K]>
-  ) => Effect.Effect<Awaited<ReturnType<StudioBridge[K]>>, E>,
+  ) => Effect.Effect<Awaited<ReturnType<StudioBridge[K]>>, E, DesktopPlatform>,
 ) {
   ipcMain.handle('studio:' + name, (e, ...args) => {
     if (
@@ -169,9 +172,7 @@ handle('chooseModel', () =>
         path = result.filePaths[0] || '';
       }
       if (path) {
-        yield* io('model', () =>
-          writeFile(preference(), path, { mode: 0o600 }),
-        );
+        yield* (yield* FileSystem).writeFileString(preference(), path, { mode: 0o600 });
         picked = path;
       }
     }).pipe(
@@ -228,9 +229,7 @@ handle('exportText', (text: unknown) =>
       }),
     );
     if (result.canceled || !result.filePath) return false;
-    yield* io('export', () =>
-      writeFile(result.filePath!, text, { mode: 0o600 }),
-    );
+    yield* (yield* FileSystem).writeFileString(result.filePath, text, { mode: 0o600 });
     unsaved = false;
     return true;
   }),
@@ -282,7 +281,8 @@ const launch = Effect.gen(function* () {
 });
 const bootstrap = Effect.gen(function* () {
   yield* io('electron', () => app.whenReady());
-  picked = yield* io('model', () => readFile(preference(), 'utf8')).pipe(
+  const fs=yield* FileSystem;
+  picked = yield* fs.readFileString(preference()).pipe(
     Effect.map((s) => s.trim()),
     Effect.orElseSucceed(() => ''),
   );
@@ -293,11 +293,11 @@ const bootstrap = Effect.gen(function* () {
     '/app.js': 'text/javascript',
     '/capture.js': 'text/javascript',
   };
-  protocol.handle('studio', async (req) => {
+  protocol.handle('studio', (req) => runtime.runPromise(Effect.gen(function*(){
     const u = new URL(req.url);
     if (u.host !== 'local' || !(u.pathname in types))
       return new Response(null, { status: 404 });
-    const body = await readFile(
+    const body = yield* fs.readFile(
       join(assets, u.pathname === '/' ? 'index.html' : u.pathname.slice(1)),
     );
     return new Response(new Uint8Array(body), {
@@ -307,7 +307,7 @@ const bootstrap = Effect.gen(function* () {
           "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; worker-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'",
       },
     });
-  });
+  }).pipe(Effect.catchAll(()=>Effect.succeed(new Response(null,{status:404}))))));
   browserSession.defaultSession.setPermissionRequestHandler((wc, p, cb, d) =>
     cb(
       wc === win?.webContents &&
