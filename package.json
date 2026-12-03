@@ -20,6 +20,8 @@
     "package": "npm run native && npm run build && node scripts/package.mjs"
   },
   "dependencies": {
+    "@effect/platform": "0.97.4",
+    "@effect/platform-node": "0.108.4",
     "effect": "3.22.6"
   },
   "devDependencies": {
