@@ -41,11 +41,15 @@
         </div>
       </section>
       <p id="notice" role="alert" hidden></p>
+      <section class="tools" id="tools" aria-label="Sketch sharing" hidden>
+        <div><h2>Sketch sharing</h2><p id="sketchNote"></p></div>
+        <button id="toggle" hidden>Enable sketches</button>
+      </section>
       <div class="workspace" id="workspace" hidden>
         <section id="transcriptPane" aria-label="Transcript">
           <div class="sectionhead">
-            <h2>Transcript</h2>
-            <span id="count"></span>
+            <div><h2>Transcript</h2><span id="count"></span></div>
+            <button id="export" class="quiet" disabled>Export transcript</button>
           </div>
           <div id="empty">
             <h3 id="emptyTitle"></h3>
@@ -76,13 +80,6 @@
             </div>
           </article>
         </section>
-      </div>
-      <div class="tools" id="tools" hidden>
-        <div>
-          <button id="toggle" hidden>Enable sketches</button
-          ><span id="sketchNote"></span>
-        </div>
-        <button id="export" disabled>Export transcript</button>
       </div>
     </main>
     <dialog

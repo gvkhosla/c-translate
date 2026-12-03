@@ -7,14 +7,14 @@
 }
 :root {
   color-scheme: light;
-  --ink: #1d252e;
-  --sub: #515e6b;
-  --line: #d6dde3;
-  --accent: #183e74;
-  --sheet: #f0f5fc;
+  --ink: #302e2a;
+  --sub: #5e5b55;
+  --line: #d6d3cd;
+  --accent: #38566b;
+  --sheet: #edf0ed;
   font: 16px/1.5 'Inter', sans-serif;
   color: var(--ink);
-  background: #fff;
+  background: #faf9f6;
 }
 * {
   box-sizing: border-box;
@@ -74,11 +74,12 @@ main {
   gap: 12px;
 }
 .transport {
-  padding: 26px 0;
+  padding: clamp(24px, 4vw, 52px) 0;
   border-bottom: 1px solid var(--line);
 }
 .transport h2 {
-  font-size: 24px;
+  font-size: clamp(28px, 3.6vw, 46px);
+  font-weight: 530;
   letter-spacing: -0.03em;
 }
 .transport p,
@@ -128,6 +129,7 @@ button:disabled {
   background: #374351;
 }
 .quiet {
+  background: transparent;
   border-color: transparent;
 }
 .control-mark {
@@ -157,7 +159,7 @@ body[data-phase='recording'] .control-mark {
 }
 .start .transport h2 {
   font-size: clamp(34px, 5vw, 56px);
-  font-weight: 620;
+  font-weight: 510;
   letter-spacing: -0.04em;
 }
 .start .transport p {
@@ -220,7 +222,7 @@ body[data-phase='recording'] .control-mark {
 #sketchPane {
   padding: 18px clamp(18px, 3vw, 40px) 32px;
   background: var(--sheet);
-  border-radius: 12px;
+  border-top: 2px solid #52695a;
   min-width: 0;
 }
 #sketchPane .quiet {
@@ -276,14 +278,13 @@ body[data-phase='recording'] .control-mark {
   line-height: 1.45;
 }
 .tools {
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   padding: 16px 0;
 }
-.tools > div {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
+.tools h2 { font-size: 14px; font-weight: 650; }
+.tools > div { max-width: 68ch; }
+.sectionhead > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
+::selection { background: #d7e3da; color: var(--ink); }
 .presenting .workspace.with-sketch {
   grid-template-columns: 1fr;
 }
