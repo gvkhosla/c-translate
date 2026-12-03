@@ -1,10 +1,8 @@
 import { Deferred, Effect } from 'effect';
 import { failure, io } from '../domain.js';
 
-export interface Segment {
-  start: number;
-  pcm: Int16Array;
-}
+import type { Segment } from './segmenter.js';
+export type { Segment } from './segmenter.js';
 const stopTracks = (stream: MediaStream) =>
   stream.getTracks().forEach((track) => track.stop());
 
