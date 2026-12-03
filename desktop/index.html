@@ -12,7 +12,7 @@
     <script defer src="./app.js"></script>
   </head>
   <body>
-    <header>
+    <header class="topbar">
       <h1>
         <svg viewBox="0 0 32 32" aria-hidden="true">
           <path
@@ -21,35 +21,104 @@
           /></svg
         >Meeting Sketch
       </h1>
-      <span id="environment"></span
-      ><button id="settings" class="quiet">
+      <span class="location">Session notebook</span>
+      <span id="environment"></span>
+      <button id="settings" hidden>
         <span id="modelLabel">Local model</span>
       </button>
     </header>
     <main>
       <section class="transport" aria-label="Recording controls">
-        <div>
+        <div class="session-details">
+          <div class="index">
+            <span class="signal-light" aria-hidden="true"></span
+            ><span id="sessionLabel">Session setup</span>
+          </div>
           <h2 id="state">Microphone off</h2>
           <p id="status" role="status">Checking local setup…</p>
+          <div class="actions">
+            <button id="primary" class="primary" disabled>
+              <span class="control-mark" aria-hidden="true"></span
+              ><span id="primaryLabel">Start recording</span>
+            </button>
+            <button id="secondary" hidden></button>
+          </div>
         </div>
-        <div class="actions">
-          <button id="secondary" class="quiet" hidden></button
-          ><button id="primary" class="primary" disabled>
-            <span class="control-mark" aria-hidden="true"></span
-            ><span id="primaryLabel">Start recording</span>
-          </button>
-        </div>
+        <figure class="plate" aria-hidden="true">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 640 260"
+            fill="none"
+          >
+            <defs>
+              <pattern
+                id="pins"
+                width="17"
+                height="17"
+                patternUnits="userSpaceOnUse"
+              >
+                <circle cx="1" cy="1" r=".8" fill="#6c7774" opacity=".55" />
+              </pattern>
+              <linearGradient id="contour">
+                <stop stop-color="#405455" />
+                <stop offset=".26" stop-color="#8bc5c8" />
+                <stop offset=".53" stop-color="#e2d5a8" />
+                <stop offset=".72" stop-color="#f2a276" />
+                <stop offset="1" stop-color="#ad6852" />
+              </linearGradient>
+            </defs>
+            <path fill="url(#pins)" d="M0 0h640v260H0z" />
+            <g stroke="#797e73" stroke-width=".8">
+              <path
+                d="M8 16h16m-8-8v16m600-8h16m-8-8v16M8 244h16m-8-8v16m600-8h16m-8-8v16"
+              />
+            </g>
+            <g id="contours" stroke="url(#contour)" stroke-width="1.15"></g>
+          </svg>
+          <figcaption><span>Fig. 01</span> Phrase contours</figcaption>
+        </figure>
       </section>
       <p id="notice" role="alert" hidden></p>
+      <section id="guide" aria-label="Inside the notebook" hidden>
+        <div class="guide-entry">
+          <span class="index">01 / Capture</span>
+          <h3>Transcript</h3>
+          <p>
+            Keep the room’s words in order, phrase by phrase. Speech is
+            transcribed on this Mac.
+          </p>
+        </div>
+        <div class="guide-entry">
+          <span class="index">02 / Interpret</span>
+          <h3>Working sketch</h3>
+          <p>
+            With separate consent, turn a proposal into a small flow the room
+            can question and correct.
+          </p>
+        </div>
+      </section>
       <section class="tools" id="tools" aria-label="Sketch sharing" hidden>
-        <div><h2>Sketch sharing</h2><p id="sketchNote"></p></div>
+        <h2>
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M6 4v9a3 3 0 0 0 3 3h4M6 11h4a3 3 0 0 0 3-3V5" />
+            <circle cx="6" cy="4" r="2" />
+            <circle cx="13" cy="4" r="2" /></svg
+          >Sketch sharing
+        </h2>
+        <p id="sketchNote"></p>
         <button id="toggle" hidden>Enable sketches</button>
       </section>
       <div class="workspace" id="workspace" hidden>
         <section id="transcriptPane" aria-label="Transcript">
           <div class="sectionhead">
-            <div><h2>Transcript</h2><span id="count"></span></div>
-            <button id="export" class="quiet" disabled>Export transcript</button>
+            <div>
+              <span class="index">01 / Capture</span>
+              <h2>Transcript</h2>
+            </div>
+            <button id="export" disabled>Export transcript</button>
+          </div>
+          <div class="ruler">
+            <span>Time / phrase</span><span id="count"></span>
           </div>
           <div id="empty">
             <h3 id="emptyTitle"></h3>
@@ -65,20 +134,35 @@
         </section>
         <section id="sketchPane" aria-label="Working sketch">
           <div class="sectionhead">
-            <h2>Working sketch</h2>
-            <button id="present" class="quiet" aria-pressed="false" hidden>
+            <div>
+              <span class="index">02 / Interpret</span>
+              <h2>Working sketch</h2>
+            </div>
+            <button id="present" aria-pressed="false" hidden>
               Present sketch
             </button>
           </div>
-          <div id="sketchEmpty"><p id="sketchIntro"></p></div>
-          <article id="card" hidden aria-live="polite">
-            <h3 id="reading"></h3>
-            <ol id="steps"></ol>
-            <div id="question">
-              <h4>Question for the room</h4>
-              <p id="check"></p>
+          <div class="sheet">
+            <div id="sketchEmpty">
+              <span class="index">Interpretation lane</span>
+              <h3 id="sketchEmptyTitle"></h3>
+              <p id="sketchIntro"></p>
             </div>
-          </article>
+            <article id="card" hidden aria-live="polite">
+              <div class="sheet-label index">
+                <span>Current reading</span
+                ><svg viewBox="0 0 30 12" aria-hidden="true">
+                  <path d="m1 10 8-8m0 8 8-8m0 8 8-8" />
+                </svg>
+              </div>
+              <h3 id="reading"></h3>
+              <ol id="steps" aria-label="Sketch flow"></ol>
+              <div id="question">
+                <h4 class="index">Question for the room</h4>
+                <p id="check"></p>
+              </div>
+            </article>
+          </div>
         </section>
       </div>
     </main>
@@ -87,7 +171,7 @@
       aria-labelledby="dialogTitle"
       aria-describedby="dialogBody"
     >
-      <span id="dialogLabel" hidden></span>
+      <span id="dialogLabel" class="index"></span>
       <h2 id="dialogTitle"></h2>
       <p id="dialogBody"></p>
       <div class="actions">

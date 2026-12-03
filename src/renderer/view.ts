@@ -71,8 +71,33 @@ function renderLines(lines: Notebook['lines'], previous?: Notebook['lines']) {
   if (follow) log.scrollTop = log.scrollHeight;
 }
 
+// A static frontispiece, not an audio meter. Draw it once without sampling the mic.
+function drawPhraseContours() {
+  const ridge = (x: number, center: number, width: number) =>
+    Math.exp(-(((x - center) / width) ** 2));
+  const paths = Array.from({ length: 32 }, (_, row) => {
+    const depth = row / 31;
+    const points = Array.from({ length: 69 }, (_, sample) => {
+      const x = sample / 68;
+      const peaks =
+        ridge(x, 0.335, 0.085) * (0.54 + 0.35 * Math.sin(depth * 5 + 0.05)) +
+        ridge(x, 0.55 - 0.036 * Math.sin(depth * 4), 0.087) *
+          (0.95 + 0.24 * Math.sin(depth * 4.8 + 0.5)) +
+        ridge(x, 0.719, 0.079) * (0.5 + 0.15 * Math.cos(depth * 7));
+      const px = 31 + 529 * x + depth * 43;
+      const py = 160 + 64 * depth - 44 * x - peaks * 101;
+      return `${sample ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`;
+    });
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', points.join(''));
+    return path;
+  });
+  $('contours').replaceChildren(...paths);
+}
+
 // Keep the previous projection only to append new log rows without losing scroll or selection.
 export function notebookView() {
+  drawPhraseContours();
   let previous: Notebook | undefined;
   return (n: Notebook) => {
     if (previous?.lines !== n.lines) renderLines(n.lines, previous?.lines);
@@ -140,7 +165,7 @@ function renderControls(n: Notebook) {
       'Discarding…',
     ],
     demo: [
-      'Scripted demo',
+      'Renewal & access',
       turn === 0
         ? 'Read a two-turn example. No microphone or model is used.'
         : `Turn ${turn} of 2 · ${turn === 1 ? 'Read the correction to revise the sketch.' : 'The correction is reflected in the sketch.'}`,
@@ -151,7 +176,11 @@ function renderControls(n: Notebook) {
     ? ['Model setup', 'Waiting for model setup to finish…', 'Model setup…']
     : labels[phase];
   $('state').textContent = state;
-  $('state').classList.toggle('active', recording);
+  $('sessionLabel').textContent = demo
+    ? 'Scripted demo / Product discussion'
+    : idle || phase === 'loading'
+      ? 'Session setup / Microphone off'
+      : 'Session notebook / Capture';
   const status = n.exported ? 'Transcript exported as plain text.' : detail;
   if ($('status').textContent !== status) $('status').textContent = status;
   $('primaryLabel').textContent = action;
@@ -160,8 +189,10 @@ function renderControls(n: Notebook) {
   );
   document.body.dataset.phase = phase;
   document.body.classList.toggle('start', startScreen);
+  document.body.classList.toggle('compact-transport', !startScreen && !demo);
+  $('guide').hidden = !startScreen;
   $('workspace').hidden = startScreen;
-  const hasSketch = !!n.card || sketchEnabled;
+  const hasSketch = !!n.card || sketchEnabled || recording;
   $('workspace').classList.toggle('with-sketch', hasSketch);
   $('sketchPane').hidden = !hasSketch;
   $('tools').hidden = startScreen || (phase === 'finished' && !sketchMessage);
@@ -188,7 +219,7 @@ function renderControls(n: Notebook) {
     ? `Current model: ${config.model}`
     : 'Configure a local speech model';
   $('environment').textContent = demo
-    ? 'Scripted workspace'
+    ? 'Offline example'
     : 'On-device transcription';
   $('count').textContent = `${count} ${count === 1 ? 'phrase' : 'phrases'}`;
   $('export').disabled = !canExport(n);
@@ -205,9 +236,14 @@ function renderControls(n: Notebook) {
       : 'When someone finishes a phrase, their words will appear here with a timestamp.';
   const provider = config.provider === 'claude' ? 'Claude' : 'Codex';
   $('export').hidden = !demo;
+  $('sketchEmptyTitle').textContent = sketchEnabled
+    ? 'Waiting for a proposal.'
+    : 'Sketches are off.';
   $('sketchIntro').textContent = sketchEnabled
-    ? 'A sketch will appear when there’s a proposal to interpret.'
-    : 'A second reading of the conversation, separate from the transcript.';
+    ? 'A working interpretation will appear here, separate from the original words.'
+    : config.provider
+      ? 'Keep transcribing locally, or enable sketches with the room’s permission.'
+      : 'This notebook is transcript-only. No sketch provider is configured.';
   $('sketchNote').textContent = demo
     ? 'Scripted interpretation. Nothing is sent to a provider.'
     : sketchMessage ||
