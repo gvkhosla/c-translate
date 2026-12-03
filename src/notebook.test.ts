@@ -107,6 +107,23 @@ test('demo publishes the original example, correction and replay as complete sna
     }),
   ));
 
+test('human wording stays attributed to the reading, not the transcript or a later card', () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const { notebook, saves } = fixture({ desktop: false });
+    const n = yield* notebook;
+    const first = (yield* n.read).card!;
+    assert.equal(yield* n.recordWording(first, '   '), false);
+    assert.equal(yield* n.recordWording(first, 'x'.repeat(221)), false);
+    assert.equal(yield* n.recordWording(first, '  Keep paid access.  '), true);
+    yield* n.primary;
+    assert.deepEqual((yield* n.read).roomNote, { subject: first.read, wording: 'Keep paid access.' });
+    assert.equal(yield* n.recordWording(first, 'stale form'), false);
+    yield* n.exportTranscript;
+    assert(!saves[0].includes('Keep paid access.'));
+    yield* n.primary;
+    assert.equal((yield* n.read).roomNote, null);
+  })));
+
 test('separate consent gates segments by mic time and cards by the live opt-in; stop retains, discard clears', () =>
   Effect.runPromise(
     Effect.gen(function* () {

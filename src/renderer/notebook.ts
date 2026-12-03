@@ -68,6 +68,7 @@ export interface Notebook {
   readonly desktop: boolean;
   readonly lines: Chunk.Chunk<Phrase>;
   readonly card: Card | null;
+  readonly roomNote: { readonly subject: string; readonly wording: string } | null;
   readonly presenting: boolean;
   readonly notice: string;
   readonly modelBusy: boolean;
@@ -86,6 +87,7 @@ const emptyConfig: StudioConfig = {
 const emptyPages = {
   lines: Chunk.empty<Phrase>(),
   card: null,
+  roomNote: null,
   presenting: false,
   notice: '',
   exported: false,
@@ -98,7 +100,9 @@ const sample = [
     start: 0,
     text: 'Canceling a plan should stop the next renewal. We shouldn’t charge them again.',
     card: {
-      read: 'Cancellation stops the next charge.',
+      read: 'Renewal is clear. Access is not.',
+      source: 'Canceling a plan should stop the next renewal. We shouldn’t charge them again.',
+      fork: { term: 'Canceling a plan', alternatives: ['Stop renewal and end access now', 'Stop renewal but keep paid access'] as const },
       steps: ['Cancel plan', 'Turn off renewal'],
       check: 'Does access end immediately, or at the end of the paid period?',
     },
@@ -108,6 +112,7 @@ const sample = [
     text: 'Right, but keep their access until the end of the period they’ve already paid for.',
     card: {
       read: 'Renewal stops now. Access continues through the paid period.',
+      source: 'Right, but keep their access until the end of the period they’ve already paid for.',
       steps: ['Cancel plan', 'Keep paid access', 'End access at period close'],
       check: '',
     },
@@ -537,6 +542,13 @@ export const makeNotebook = (ports: NotebookPorts) =>
       toggleSketch,
       exportTranscript,
       shutdown,
+      // Deliberately local: a human annotation is neither a spoken phrase nor provider context.
+      recordWording: (expected: Card, input: string) => change((n) => {
+        const wording = input.trim();
+        if (n.card !== expected || !wording || wording.length > 220 || n.presenting) return n;
+        return { ...n, roomNote: { subject: expected.read, wording } };
+      }),
+      clearWording: change(n => n.roomNote ? { ...n, roomNote: null } : n),
       togglePresent: change((n) =>
         n.card ? { ...n, presenting: !n.presenting } : n,
       ),
