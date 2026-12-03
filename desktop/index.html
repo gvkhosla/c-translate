@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meeting Sketch · Session notebook</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="logo" viewBox="0 0 32 32"><path d="M4 20 15 8l6 1-12 14zm7 3L22 11l6 1-12 14z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5v1a6.5 6.5 0 0 0 13 0v-1M12 18v3m-4 0h8"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m8 4 11 8-11 8z"/></symbol>
+    <symbol id="controlsIcon" viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h12m4 0h2"/><circle cx="11" cy="7" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="local" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="12" rx="1.5"/><path d="M2 19.5h20"/></symbol>
+    <symbol id="sheet" viewBox="0 0 24 24"><path d="M6 3.5h9l3 3v14H6zM9 10h6m-6 4h6"/></symbol>
+    <symbol id="branch" viewBox="0 0 24 24"><rect x="2.5" y="9" width="6" height="6" rx="1"/><rect x="15.5" y="3" width="6" height="6" rx="1"/><rect x="15.5" y="15" width="6" height="6" rx="1"/><path d="M9 12h3m0 0V6h3m-3 6v6h3"/></symbol>
+  </defs></svg>
+  <header class="topbar"><div class="wrap top-inner"><div class="brand"><svg class="mark" aria-hidden="true"><use href="#logo"/></svg>Meeting Sketch<span class="app-label">Studio</span></div><button id="settings" class="quiet"><svg class="icon" aria-hidden="true"><use href="#controlsIcon"/></svg><span id="modelLabel">Local model</span></button></div></header>
+  <main class="wrap">
+    <div class="masthead"><div><h1>Session notebook</h1></div><p class="session-meta"><svg class="icon" aria-hidden="true"><use href="#local"/></svg><span id="environment">On this device</span></p></div>
+    <section class="transport" aria-label="Session controls"><div class="transport-copy"><span class="state" id="state">Microphone off</span><p id="status" role="status">Checking local setup…</p></div><div class="actions"><button id="secondary" class="quiet" hidden></button><button id="primary" class="primary" disabled><svg class="icon" aria-hidden="true"><use id="primaryIcon" href="#mic"/></svg><span id="primaryLabel">Start recording</span></button></div></section>
+    <p class="notice" id="notice" role="alert" hidden></p>
+    <div class="workspace">
+      <section class="transcript pane" aria-labelledby="transcriptTitle"><div class="pane-bar"><span class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#sheet"/></svg>Source record</span><span class="counter" id="count">0 phrases</span></div><h2 id="transcriptTitle">Transcript</h2>
+        <div id="empty" class="empty"><svg class="paper-art" width="92" height="76" viewBox="0 0 92 76" fill="none" aria-hidden="true"><g transform="rotate(-10 41 41)" stroke="#b4bab0"><rect x="20" y="15" width="41" height="50" rx="3" fill="#f0f0e9"/></g><g transform="rotate(7 52 37)" stroke="#87958b" stroke-linecap="round"><rect x="29" y="8" width="43" height="53" rx="3" fill="#fafaf4"/><path d="M36 17h10m-10 7h28m-28 7h20m-20 7h26m-26 7h12"/><path d="m55 49 2 2 6-7" stroke="#40735b" stroke-width="2"/></g></svg><h3 id="emptyTitle">A fresh page.</h3><p id="emptyCopy">When someone finishes a phrase, their words will appear here with a timestamp.</p></div>
+        <div id="lines" role="log" aria-label="Transcript phrases" aria-relevant="additions" tabindex="0" hidden></div>
+        <div class="transcript-foot"><span class="filetype">Plain text <span aria-hidden="true">/</span> .txt</span><button id="export" class="quiet" disabled><svg class="icon" aria-hidden="true"><use href="#download"/></svg>Export transcript</button></div>
+      </section>
+      <aside class="sketch pane" aria-labelledby="sketchTitle"><div class="pane-bar"><span class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#branch"/></svg>Interpretation</span><span class="tag" id="sketchMode">Off</span></div><h2 id="sketchTitle">Working sketch</h2>
+        <div id="sketchEmpty" class="sketch-empty"><svg class="diagram-art" width="142" height="52" viewBox="0 0 142 52" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="3" y="18" width="37" height="17" rx="3"/><path d="M41 26h20q6 0 6-6v-5q0-5 5-5h19m-24 13v13q0 5 5 5h19"/><rect x="94" y="3" width="39" height="15" rx="3"/><rect x="94" y="34" width="31" height="15" rx="3" stroke-dasharray="3 3"/></svg><p id="sketchIntro">A second reading of the conversation, separate from the transcript.</p></div>
+        <div id="card" aria-live="polite" hidden><p id="reading"></p><ol id="steps"></ol><div id="question"><p class="eyebrow">To clarify</p><p id="check"></p></div></div>
+        <div class="sketch-foot"><p id="sketchNote">Optional. Microphone audio is never sent to a sketch provider.</p><button id="toggle" class="outline" hidden>Enable sketches</button></div>
+      </aside>
+    </div>
+    <footer><span><span class="foot-mark" aria-hidden="true">⌁</span> Meeting Sketch</span><span id="privacy">Session text is not saved automatically.</span></footer>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialogTitle" aria-describedby="dialogBody"><p class="eyebrow" id="dialogLabel"></p><h2 id="dialogTitle"></h2><p id="dialogBody"></p><div class="actions"><button id="cancel" class="quiet" autofocus>Cancel</button><button id="agree" class="primary">Continue</button></div></dialog>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{
+  "name": "meeting-sketch",
+  "version": "0.2.0",
+  "description": "A local transcription desk for product conversations",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "main": "build/main.cjs",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "native": "node scripts/native.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "check": "tsc --noEmit",
+    "smoke:native": "tsx scripts/check-native.ts",
+    "test": "tsx --test src/*.test.ts",
+    "package": "npm run native && npm run build && node scripts/package.mjs"
+  },
+  "dependencies": {
+    "effect": "3.22.6"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@types/node": "^24",
+    "electron": "45.6.0",
+    "esbuild": "^0.27.0",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3"
+  }
+}

@@ -1,52 +1,57 @@
-# Meeting Sketch
+# Meeting Sketch · desktop preview
 
-**A local meeting transcriber with an optional live whiteboard.** Speak into one laptop microphone, read timestamped text as phrases finish, and export a plain-text transcript. No account is needed for transcription. If the room wants it, turn on a sketch that translates a product proposal into a flow and revises it when someone clarifies.
+**A local transcript on the left. What the room might mean on the right.** Record a product discussion on your Mac; Whisper transcribes it on-device. If everyone opts in, a separate sketch turns a proposal into a small flow and lets the room correct it before moving on. The interpretation never overwrites the transcript.
 
-[Try the two-turn scripted demo](https://gvkhosla.github.io/meeting-sketch/) — the public page uses neither a microphone nor a model. Run locally for real speech.
+[**Get the Apple Silicon developer preview**](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.2.0-desktop-preview) · [MIT license](LICENSE) · [Original web prototype](https://github.com/gvkhosla/meeting-sketch/tree/main)
 
-## Setup
+![Meeting Sketch’s scripted demo. A timestamped cancellation proposal is shown beside a flow and the question “Does access end immediately, or at the end of the paid period?”](artwork/studio.png)
 
-Requires Python 3.9+, `whisper-cli` from [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and a desktop browser with Web Audio (start with Chrome). On a Mac:
+## Try it
 
-```sh
-git clone https://github.com/gvkhosla/meeting-sketch.git
-cd meeting-sketch
-brew install whisper-cpp
-python3 get_model.py  # one-time ~560 MiB download; verifies SHA-256
-python3 board.py
-```
+1. Open **Meeting Sketch** and click **Try demo** for a two-turn example. No model, account, or microphone needed. From a checkout you can also open `desktop/index.html` directly for this scripted preview.
+2. For a real meeting, click **Local model**. Download **Whisper large-v3-turbo Q5** once (~548 MiB, SHA-256 verified), or choose an existing whisper.cpp GGML `.bin`. Get the room’s permission and click **Start recording**. The app warms the model before opening the microphone.
+3. Say: “Canceling the plan should stop the next renewal.” Pause. With sketches enabled, clarify: “They still have access until the paid period ends.” Watch the same sketch change while both original phrases stay in the notebook.
+4. **Stop recording** releases the mic, drains accepted audio in order, and makes the transcript available for export. **Discard** cancels the workers and clears the notebook. No meeting archive or autosave.
 
-Open **http://127.0.0.1:8765**, get everyone’s consent, and click **Start microphone**. Stop to flush the final phrase. **Export transcript** downloads a `.txt` file. Wait for any queued decoding to finish before exporting the final transcript or closing the tab. Reload starts a new session.
+This is a **macOS 14+ Apple Silicon developer build**, locally ad-hoc signed, **not Apple-notarized**. If your Mac requires notarized downloads, build from source instead. The packaged app includes the native speech engine: no Python, Node, Homebrew, localhost server, or separate Whisper installation is required to run it. Model weights are not bundled.
 
-The default model is **Whisper large-v3-turbo, Q5 quantized**: a multilingual model with a smaller footprint than full-precision large-v3. It runs locally, including offline after setup. To trade accuracy for lower latency, supply a smaller whisper.cpp GGML model. Model weights are not bundled; see the [model repository](https://huggingface.co/ggerganov/whisper.cpp) for attribution and other sizes.
+### Where the data goes
 
-```sh
-python3 board.py --model /path/to/ggml-small.en.bin
-python3 board.py --language fr   # defaults to en; auto also supported
-```
+**Transcription works offline after model setup.** A mono microphone stream goes over Electron IPC to a native whisper.cpp worker over private stdio. The model loads once per session; the app does not write audio to disk or use browser speech services. English recognition, one room mic, phrase-level updates. No system audio, remote headset tracks, speaker identification or diarization yet.
 
-## The meeting use case
-
-Two people agree that “canceling stops renewal.” Do they also agree about when access ends? **Meeting sketch** turns the new transcript into one short interpretation, a flow, and, where useful, a question. “They keep access until period end” updates that same card. The verbatim ASR output stays separate from the model’s interpretation.
-
-**Cloud sketches are off by default, on the server as well as in the UI.** To allow them, sign into a supported CLI with an eligible subscription and launch:
-
-```sh
-python3 board.py --provider codex   # Codex CLI, signed in with ChatGPT
-# or: python3 board.py --provider claude  # Claude Code subscription
-```
-
-Then select **Sketch new transcript segments** and confirm with everyone. New text and the prior card go to that provider, never the microphone audio. Existing transcript history is not sent as a batch. Switch sketches off to stop future requests; this cannot recall a request already sent. No app API key. Provider plan limits and data policies apply. The Claude adapter still needs validation with an active eligible plan.
-
-## Boundaries
-
-- One room microphone; no automatic capture of remote participants on headphones, speaker identification, or separate meeting tracks.
-- Short segments are decoded on pauses or after about 12 seconds of continuous speech. This is phrase-level transcription, not word streaming. Quiet speech may be missed; long turns can split midword. Inference speed depends on hardware. If decoding falls behind, capture stops and the queue drains rather than growing indefinitely.
-- Audio travels only to the loopback server and briefly occupies a temporary WAV for `whisper-cli`. Temporary segment and output files are removed after decoding. The app keeps no archive, analytics, or browser storage. Export is deliberate. Do not expose the server on a network.
-- `docs/capture.js` segments and encodes mono PCM; `local_asr.py` runs local inference; `docs/app.js` keeps transcript and sketch state separate; `board.py` serves both endpoints. No framework or Python dependencies.
+**Sketches are optional and off by default.** Install a current Codex or Claude Code CLI, sign into your eligible subscription, then restart the app. It detects Codex first, then Claude. During recording, **Enable sketches** asks for separate consent before sending new transcript text and the prior sketch to that provider. Audio never goes to the sketch provider. Switching off cannot recall text already sent. No app API key; provider usage limits apply. The actual Codex path has been tested. Claude still needs a successful subscription-backed pilot.
 
 ## Build with us
 
-Inspired by Michael Lailey’s idea of visualizing technical discussions **in the meeting**. First pilot: can someone correct the diagram *before* the team moves on? Also check missed words, capture-to-text delay and model performance on a real laptop. Open an [issue](https://github.com/gvkhosla/meeting-sketch/issues/new) with a fictional or anonymized exchange, not a private transcript.
+Inspired by Michael Lailey’s idea of visualizing technical discussions *during* the meeting. For a first pilot, bring a real workflow disagreement: **does someone correct the sketch before anyone realizes they need to ask “what do you mean?”** Report an anonymized or fictional example in [Issues](https://github.com/gvkhosla/meeting-sketch/issues/new), not a private transcript.
 
-Run `python3 -m unittest -v` for the HTTP/privacy regression tests. [MIT license](LICENSE).
+### Development (Mac)
+
+Use Node 22.12+ (tested with 24), npm, CMake 3.24+, and the Apple command-line build tools. First install/build needs internet for dependencies and pinned whisper.cpp source.
+
+```sh
+git clone --branch desktop-effect https://github.com/gvkhosla/meeting-sketch.git
+cd meeting-sketch
+npm ci
+npm run native     # builds one native worker with the Metal kernels embedded
+npm start          # bundles main/preload and launches Electron
+```
+
+Optional: set `MEETING_MODEL=/path/to/ggml-model.bin` or `MEETING_SKETCH_PROVIDER=codex|claude|off` before launch. The app remembers a chosen model path, not meeting contents.
+
+```sh
+npm run check      # TypeScript
+npm test           # deterministic stop/discard, backlog, cancellation and consent tests
+npm run smoke:native -- /path/to/ggml-model.bin  # two real decodes, same resident model
+npm run package    # creates release/Meeting Sketch-darwin-arm64/Meeting Sketch.app
+```
+
+**Why Effect:** local decoding and optional sketching have different lifetimes. `src/session.ts` uses Effect queues and interruptible fibers, with bounded backlogs. Stop drains local work without waiting for cloud inference; discard suppresses late replies. Disabling sketches drops queued cloud text and forgets the previous provider-side card context for subsequent requests. Tests inject slow and failing decoders/providers so these guarantees don’t depend on timing.
+
+- `desktop/` — sandboxed notebook UI and phrase-segmenting AudioWorklet. No third-party scripts or fonts.
+- `src/main.ts`, `src/preload.ts` — desktop permissions, narrow IPC bridge, model chooser and native export dialog.
+- `native/worker.cpp`, `src/whisper.ts` — resident whisper.cpp context, bounded PCM frames; no network listener.
+- `src/sketch.ts` — subscription CLI adapters. Only committed phrases enter the sketch lane.
+- `scripts/qa-mac.sh` — optional packaged-app smoke using `agent-browser`, macOS synthetic speech and a synthetic MediaStream. Opt into the real provider test explicitly with `QA_PROVIDER=codex`. No physical microphone is opened by this test.
+
+Real-room noise, overlapping speakers, and physical microphone permission flows on a second Mac are the next pilot, not claims this preview has proven.
