@@ -52,10 +52,10 @@ npm run package    # creates release/Meeting Sketch-darwin-arm64/Meeting Sketch.
 
 - `src/recordings.ts` — one scope per recording, from model warmup through the final accepted phrase. Discarding during warmup interrupts the caller and releases the worker; another recording can start without restarting the app.
 - `src/main.ts` — Electron composition root: a scoped `Layer` provides recordings through a `ManagedRuntime`. Promises terminate at Electron's handler boundary.
-- `src/renderer/` — typed Effect commands for capture, consent and export; a separate DOM view and scoped Web Audio adapter. `desktop/` contains the shared HTML, CSS and real-time AudioWorklet. The browser demo and packaged app use the same bundled renderer.
+- `src/renderer/` — `notebook.ts` holds reactive session state in a `SubscriptionRef`; `view.ts` projects it into the DOM. `capture.worklet.ts` runs synchronous PCM segmentation on the audio thread. The desktop app and web demo share one renderer, stylesheet, and offline Inter font.
 - `src/bridge.ts`, `src/preload.ts` — shared sandboxed IPC contract. `src/domain.ts` defines the typed error channel and Effect Schema decoder for untrusted sketch output.
 - `native/worker.cpp`, `src/whisper.ts` — resident whisper.cpp context, bounded PCM frames; no network listener.
 - `src/sketch.ts` — subscription CLI adapters. Only committed phrases enter the sketch lane.
-- `scripts/qa-mac.sh` — optional packaged-app smoke using `agent-browser`, macOS synthetic speech and a synthetic MediaStream. Opt into the real provider test explicitly with `QA_PROVIDER=codex`. No physical microphone is opened by this test.
+- `npm run qa:mac` (`scripts/qa-mac.ts`) — optional packaged-app smoke using `agent-browser`, macOS synthetic speech and a synthetic MediaStream. Opt into the real provider test explicitly with `QA_PROVIDER=codex`. No physical microphone is opened by this test.
 
 Real-room noise, overlapping speakers, and physical microphone permission flows on a second Mac are the next pilot, not claims this preview has proven.
