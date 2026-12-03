@@ -106,6 +106,10 @@ runMain(
     yield* ab('connect', port);
     yield* ab('wait', '--text', 'Try demo', '--timeout', '20000');
     yield* ab('click', '#secondary');
+    yield* ab('wait', '--text', 'Stop renewal but keep paid access');
+    yield* ab('fill', '#roomWording', 'Billing stops renewal; Support keeps the account open.');
+    yield* ab('click', '#roomClarifier button[type="submit"]');
+    yield* ab('wait', '--text', 'Billing stops renewal; Support keeps the account open.');
     if (process.env.QA_SCREENSHOT)
       yield* ab('screenshot', process.env.QA_SCREENSHOT);
     yield* ab('click', '#present');
@@ -113,6 +117,7 @@ runMain(
       'eval',
       'if(!document.querySelector("#transcriptPane").hidden)throw Error("Transcript visible in presentation mode")',
     );
+    yield* ab('eval', 'if(!document.querySelector("#roomClarifier").hidden || document.querySelector("#roomNote").hidden) throw Error("Presentation leaked the editor or lost room wording")');
     yield* ab('click', '#primary');
     yield* ab('wait', '--text', 'Access continues through the paid period');
     yield* ab('click', '#present');

@@ -1,7 +1,7 @@
 import { Cause, Effect, Stream } from 'effect';
-import { io } from '../domain.js';
+import { io, type Card } from '../domain.js';
 import { openMicrophone } from './microphone.js';
-import { makeNotebook } from './notebook.js';
+import { makeNotebook, type Notebook } from './notebook.js';
 import { $, ask, closeDialog, notebookView } from './view.js';
 
 const studio = window.studio;
@@ -67,7 +67,47 @@ Effect.runFork(
           ),
         );
       }
-      const render = notebookView();
+      const project = notebookView();
+      const wording = $('roomWording') as HTMLInputElement;
+      let shown: Card | null = null;
+      let draftFor: Card | null = null;
+      wording.oninput = () => {
+        if (!draftFor || !wording.value)
+          draftFor = wording.value ? shown : null;
+      };
+      $('roomClarifier').onsubmit = (e) => {
+        e.preventDefault();
+        const card = draftFor ?? shown;
+        if (!card || !wording.value.trim()) return;
+        run(
+          Effect.gen(function* () {
+            if (yield* notebook.recordWording(card, wording.value)) {
+              wording.value = '';
+              draftFor = null;
+            } else {
+              draftFor = shown;
+              yield* notebook.report(
+                'The reading changed. Review it before recording this wording.',
+              );
+            }
+          }),
+        );
+      };
+      $('clearRoomNote').onclick = () => run(notebook.clearWording);
+      const render = (n: Notebook) => {
+        project(n);
+        shown = n.card;
+        if (!shown) {
+          wording.value = '';
+          draftFor = null;
+        }
+        $('roomClarifier').hidden = !shown || n.presenting;
+        $('roomNote').hidden = !n.roomNote;
+        $('clearRoomNote').hidden = n.presenting;
+        $('roomNoteText').textContent = n.roomNote
+          ? `${n.roomNote.wording} (About: ${n.roomNote.subject})`
+          : '';
+      };
       $('primary').onclick = () => run(notebook.primary);
       $('secondary').onclick = () => run(notebook.secondary);
       $('settings').onclick = () => run(notebook.chooseModel);
