@@ -14,7 +14,7 @@ codesign --verify --deep --strict "$APP"
 "$APP/Contents/MacOS/Meeting Sketch" --remote-debugging-port="$PORT" --use-fake-device-for-media-stream --user-data-dir="$TMP/profile" >"$TMP/log" 2>&1 & PID=$!
 cleanup(){ kill -TERM "$PID" 2>/dev/null || true; ab close >/dev/null 2>&1 || true; rm -rf "$TMP"; }; trap cleanup EXIT
 for _ in {1..50}; do grep -q 'DevTools listening' "$TMP/log" && break; kill -0 "$PID" 2>/dev/null || { tail -10 "$TMP/log";exit 1; }; sleep .2; done
-ab connect "$PORT"; ab click '#secondary'; [[ -z "${QA_SCREENSHOT:-}" ]] || ab screenshot "$QA_SCREENSHOT"; ab click '#present'; ab eval 'if(!document.querySelector("#transcriptPane").hidden)throw Error("Transcript visible in presentation mode")'; ab click '#primary'; ab wait --text 'Access continues through the paid period'; ab click '#present'; ab click '#secondary'
+ab connect "$PORT"; ab wait --text 'Try demo' --timeout 20000; ab click '#secondary'; [[ -z "${QA_SCREENSHOT:-}" ]] || ab screenshot "$QA_SCREENSHOT"; ab click '#present'; ab eval 'if(!document.querySelector("#transcriptPane").hidden)throw Error("Transcript visible in presentation mode")'; ab click '#primary'; ab wait --text 'Access continues through the paid period'; ab click '#present'; ab click '#secondary'
 # Exercise the Electron microphone permission handler with a Chromium fake device.
 ab eval '(async()=>{const stream=await navigator.mediaDevices.getUserMedia({audio:true});const label=stream.getAudioTracks()[0].label;stream.getTracks().forEach(t=>t.stop());if(!/fake/i.test(label))throw Error("Expected a simulated input");return label;})()'
 # Synthetic MediaStream goes through the actual capture worklet, IPC and native decoder.

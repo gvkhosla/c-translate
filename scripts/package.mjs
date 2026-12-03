@@ -6,7 +6,7 @@ await rm(stage, { recursive: true, force: true });
 await mkdir(join(stage, 'build'), { recursive: true });
 for (const f of ['main.cjs', 'preload.cjs'])
   await cp('build/' + f, join(stage, 'build', f));
-await cp('desktop', join(stage, 'desktop'), { recursive: true });
+await cp('build/desktop', join(stage, 'desktop'), { recursive: true });
 await cp('LICENSE', join(stage, 'LICENSE'));
 for (const pkg of ['effect', 'fast-check', 'pure-rand'])
   await cp(`node_modules/${pkg}/LICENSE`, join(stage, `LICENSE-${pkg}`));

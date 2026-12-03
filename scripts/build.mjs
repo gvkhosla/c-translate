@@ -1,3 +1,4 @@
+import './renderer.mjs';
 import { build } from 'esbuild';
 await build({
   entryPoints: ['src/main.ts', 'src/preload.ts'],

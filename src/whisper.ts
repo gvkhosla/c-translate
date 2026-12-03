@@ -1,83 +1,87 @@
 import { spawn } from 'node:child_process';
+import { Effect } from 'effect';
+import { failure, io } from './domain.js';
 
-/** One model load per recording, private length-framed PCM over stdio. */
-export async function openWhisper(
-  binary: string,
-  model: string,
-  lifetime: AbortSignal,
-) {
-  lifetime.throwIfAborted();
-  const proc = spawn(binary, [model], { stdio: ['pipe', 'pipe', 'ignore'] });
-  let input: Buffer = Buffer.alloc(0),
-    closed = false;
-  let reply: ((text: string) => void) | undefined,
-    fail: ((err: Error) => void) | undefined;
-  function dispose() {
-    if (closed) return;
-    closed = true;
-    lifetime.removeEventListener('abort', dispose);
-    fail?.(new Error('Local transcriber stopped.'));
-    proc.kill('SIGKILL');
-  }
-  proc.on('error', dispose);
-  proc.on('exit', dispose);
-  proc.stdin.on('error', dispose);
-  lifetime.addEventListener('abort', dispose, { once: true });
-  proc.stdout.on('data', (b: Buffer) => {
-    input = Buffer.concat([input, b]);
-    if (input.length < 4) return;
-    const n = input.readUInt32LE();
-    if (n > 1024 * 1024 || !reply) {
-      dispose();
-      return;
-    }
-    if (input.length < 4 + n) return;
-    const text = input.toString('utf8', 4, 4 + n);
-    input = input.subarray(4 + n);
-    reply(text);
-  });
-  function response(signal: AbortSignal): Promise<string> {
-    if (closed || reply || signal.aborted)
-      return Promise.reject(new Error('Local transcriber is unavailable.'));
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(dispose, 120000);
-      function release() {
-        clearTimeout(timer);
-        reply = fail = undefined;
-        signal.removeEventListener('abort', dispose);
-      }
-      reply = (text) => {
-        release();
-        resolve(text.trim());
-      };
-      fail = (e) => {
-        release();
-        reject(e);
-      };
-      signal.addEventListener('abort', dispose, { once: true });
-    });
-  }
-  try {
-    if ((await response(lifetime)) !== 'ready')
-      throw Error('Unexpected Whisper response.');
-  } catch {
-    dispose();
-    throw Error(
-      'Whisper could not load this model. Choose a whisper.cpp GGML model and try again.',
+/** Own the child *before* waiting for its ready frame, so cancelling warmup cannot orphan it. */
+export const openWhisper = (binary: string, model: string) =>
+  Effect.gen(function* () {
+    const proc = yield* Effect.acquireRelease(
+      Effect.try({
+        try: () =>
+          spawn(binary, [model], { stdio: ['pipe', 'pipe', 'ignore'] }),
+        catch: () => failure('whisper', 'Cannot launch local Whisper worker.'),
+      }),
+      (p) =>
+        Effect.sync(() => {
+          p.kill('SIGKILL');
+        }),
     );
-  }
-  return {
-    dispose,
-    async decode(pcm: Int16Array, signal: AbortSignal) {
-      if (!pcm.length || pcm.length > 320000)
-        throw Error('Invalid segment length.');
-      const pending = response(signal);
-      if (closed || signal.aborted) return pending;
-      const h = Buffer.alloc(4);
-      h.writeUInt32LE(pcm.byteLength);
-      proc.stdin.write(h);
-      proc.stdin.write(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength));
-      return pending;
-    },
-  };
-}
+    let fault: Error | undefined;
+    proc.on('error', (e) => {
+      fault = e;
+    });
+    proc.stdin.on('error', (e) => {
+      fault = e;
+    });
+    const chunks = proc.stdout[Symbol.asyncIterator]();
+    let bytes: Buffer = Buffer.alloc(0);
+    const frame = io('whisper', async () => {
+      while (true) {
+        if (fault) throw fault;
+        if (bytes.length >= 4) {
+          const length = bytes.readUInt32LE();
+          if (length > 1024 * 1024) throw Error('Invalid Whisper response.');
+          if (bytes.length >= length + 4) {
+            const text = bytes.toString('utf8', 4, length + 4).trim();
+            bytes = bytes.subarray(length + 4);
+            return text;
+          }
+        }
+        const next = await chunks.next();
+        if (next.done) throw Error('Local transcriber stopped.');
+        bytes = Buffer.concat([bytes, next.value]);
+      }
+    }).pipe(
+      Effect.timeoutFail({
+        duration: '2 minutes',
+        onTimeout: () => failure('whisper', 'Whisper timed out.'),
+      }),
+      Effect.onError(() =>
+        Effect.sync(() => {
+          proc.kill('SIGKILL');
+        }),
+      ),
+    );
+    const ready = yield* frame.pipe(
+      Effect.mapError(() =>
+        failure(
+          'whisper',
+          'Whisper could not load this model. Choose a whisper.cpp GGML model and try again.',
+        ),
+      ),
+    );
+    if (ready !== 'ready')
+      return yield* Effect.fail(
+        failure('whisper', 'Unexpected Whisper response.'),
+      );
+    return {
+      decode: (pcm: Int16Array) =>
+        Effect.gen(function* () {
+          if (!pcm.length || pcm.length > 320000)
+            return yield* Effect.fail(
+              failure('whisper', 'Invalid segment length.'),
+            );
+          if (proc.killed || proc.exitCode !== null)
+            return yield* Effect.fail(
+              failure('whisper', 'Worker is no longer available.'),
+            );
+          const header = Buffer.alloc(4);
+          header.writeUInt32LE(pcm.byteLength);
+          proc.stdin.write(header);
+          proc.stdin.write(
+            Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength),
+          );
+          return yield* frame;
+        }),
+    };
+  });

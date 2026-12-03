@@ -4,13 +4,13 @@ A Mac app built with **TypeScript, Effect, Electron, and native whisper.cpp**.
 
 **A local transcript on the left. What the room might mean on the right.** Record a product discussion on your Mac; Whisper transcribes it on-device. If everyone opts in, a separate sketch turns a proposal into a small flow and lets the room correct it before moving on. The interpretation never overwrites the transcript.
 
-[**Try the example in your browser**](https://gvkhosla.github.io/meeting-sketch/) · [Download for Apple Silicon](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.2.1-desktop-preview) · [MIT license](LICENSE)
+[**Try the example in your browser**](https://gvkhosla.github.io/meeting-sketch/) · [Download for Apple Silicon](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.2.2-desktop-preview) · [MIT license](LICENSE)
 
 ![Meeting Sketch’s scripted demo. A timestamped cancellation proposal is shown beside a flow and the question “Does access end immediately, or at the end of the paid period?”](artwork/studio.png)
 
 ## Try it
 
-1. Open **Meeting Sketch** and click **Try demo** for a two-turn example. No model, account, or microphone needed. From a checkout you can also open `desktop/index.html` directly for this scripted preview.
+1. Open **Meeting Sketch** and click **Try demo** for a two-turn example. No model, account, or microphone needed. From a checkout, run `npm ci && npm run build:demo` and open `build/desktop/index.html` for the same offline preview.
 2. For a real meeting, click **Local model**. Download **Whisper large-v3-turbo Q5** once (~548 MiB, SHA-256 verified), or choose an existing whisper.cpp GGML `.bin`. Get the room’s permission and click **Start recording**. The app warms the model before opening the microphone.
 3. Say: “Canceling the plan should stop the next renewal.” Pause. With sketches enabled, clarify: “They still have access until the paid period ends.” Watch the same sketch change while both original phrases stay in the notebook. Click **Present sketch** before sharing the window to hide the transcript and enlarge the flow. Return to the transcript using the same button or Escape.
 4. **Stop recording** releases the mic, drains accepted audio in order, and makes the transcript available for export. **Discard** cancels the workers and clears the notebook. No meeting archive or autosave.
@@ -50,8 +50,10 @@ npm run package    # creates release/Meeting Sketch-darwin-arm64/Meeting Sketch.
 
 **Why Effect:** local decoding and optional sketching have different lifetimes. `src/session.ts` uses Effect queues and interruptible fibers, with bounded backlogs. Stop drains local work without waiting for cloud inference; discard suppresses late replies. Disabling sketches drops queued cloud text and forgets the previous provider-side card context for subsequent requests. Tests inject slow and failing decoders/providers so these guarantees don’t depend on timing.
 
-- `desktop/` — sandboxed notebook UI and phrase-segmenting AudioWorklet. No third-party scripts or fonts.
-- `src/main.ts`, `src/preload.ts` — desktop permissions, narrow IPC bridge, model chooser and native export dialog.
+- `src/recordings.ts` — one scope per recording, from model warmup through the final accepted phrase. Discarding during warmup interrupts the caller and releases the worker; another recording can start without restarting the app.
+- `src/main.ts` — Electron composition root: a scoped `Layer` provides recordings through a `ManagedRuntime`. Promises terminate at Electron's handler boundary.
+- `src/renderer/` — typed Effect commands for capture, consent and export; a separate DOM view and scoped Web Audio adapter. `desktop/` contains the shared HTML, CSS and real-time AudioWorklet. The browser demo and packaged app use the same bundled renderer.
+- `src/bridge.ts`, `src/preload.ts` — shared sandboxed IPC contract. `src/domain.ts` defines the typed error channel and Effect Schema decoder for untrusted sketch output.
 - `native/worker.cpp`, `src/whisper.ts` — resident whisper.cpp context, bounded PCM frames; no network listener.
 - `src/sketch.ts` — subscription CLI adapters. Only committed phrases enter the sketch lane.
 - `scripts/qa-mac.sh` — optional packaged-app smoke using `agent-browser`, macOS synthetic speech and a synthetic MediaStream. Opt into the real provider test explicitly with `QA_PROVIDER=codex`. No physical microphone is opened by this test.

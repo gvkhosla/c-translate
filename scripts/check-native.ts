@@ -1,4 +1,5 @@
 // Decode the public JFK fixture that ships with the pinned whisper.cpp source.
+import { Effect } from 'effect';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -19,22 +20,23 @@ for (let i = 12; i + 8 <= wav.length; ) {
   i += 8 + n + (n % 2);
 }
 assert(pcm, 'missing PCM fixture');
-const lifetime = new AbortController();
-const worker = await openWhisper(
-  resolve('.native/build/out/meeting-asr'),
-  resolve(
-    process.argv[2] ||
-      process.env.MEETING_MODEL ||
-      'models/ggml-large-v3-turbo-q5_0.bin',
+const samples = pcm;
+await Effect.runPromise(
+  Effect.scoped(
+    Effect.gen(function* () {
+      const worker = yield* openWhisper(
+        resolve('.native/build/out/meeting-asr'),
+        resolve(
+          process.argv[2] ||
+            process.env.MEETING_MODEL ||
+            'models/ggml-large-v3-turbo-q5_0.bin',
+        ),
+      );
+      for (let pass = 0; pass < 2; pass++) {
+        const text = yield* worker.decode(samples);
+        assert.match(text, /country/i);
+        console.log(`Decode ${pass + 1} (same model process): ${text}`);
+      }
+    }),
   ),
-  lifetime.signal,
 );
-try {
-  for (let pass = 0; pass < 2; pass++) {
-    const text = await worker.decode(pcm, lifetime.signal);
-    assert.match(text, /country/i);
-    console.log(`Decode ${pass + 1} (same model process): ${text}`);
-  }
-} finally {
-  worker.dispose();
-}

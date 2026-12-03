@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import {
-  createSession,
   MAX_PENDING_PHRASES,
   type Card,
   type SessionEvent,
 } from './session.js';
 
+import { Effect, Scope, Exit } from 'effect';
+import { io } from './domain.js';
+import { makeRecordings } from './recordings.js';
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (reason: Error) => void;
   const promise = new Promise<T>((yes, no) => {
@@ -58,15 +60,35 @@ const card: Card = {
   steps: ['Cancel', 'Keep access'],
   check: 'Until when?',
 };
+const scopes: Scope.CloseableScope[] = [];
+afterEach(async () => {
+  for (const scope of scopes.splice(0))
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+});
 async function setup() {
   const decode = fake<Int16Array, string>();
   const sketch = fake<{ notes: string; prior: Card | null }, Card | null>();
   const events = inbox<SessionEvent>();
-  const session = await createSession({
-    decode: decode.run,
-    sketch: (notes, prior, signal) => sketch.run({ notes, prior }, signal),
-    onEvent: events.send,
-  });
+  const scope = await Effect.runPromise(Scope.make());
+  scopes.push(scope);
+  const host = await Effect.runPromise(
+    makeRecordings(
+      Effect.succeed({
+        decode: (pcm) => io('decode', (signal) => decode.run(pcm, signal)),
+        sketch: (notes, prior) =>
+          io('sketch', (signal) => sketch.run({ notes, prior }, signal)),
+        onEvent: events.send,
+      }),
+    ).pipe(Scope.extend(scope)),
+  );
+  await Effect.runPromise(host.start);
+  const session = {
+    push: (p: Int16Array, t: number, share = true) =>
+      Effect.runPromise(host.push(p, t, share)),
+    setSketch: (on: boolean) => Effect.runPromise(host.setSketch(on)),
+    stop: () => Effect.runPromise(host.stop),
+    discard: () => Effect.runPromise(host.discard),
+  };
   async function phrase(start: number, text: string) {
     await session.push(pcm(start), start);
     (await decode.calls.next()).resolve(text);

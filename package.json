@@ -1,6 +1,6 @@
 {
   "name": "meeting-sketch",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "A local transcription desk for product conversations",
   "private": true,
   "type": "module",
@@ -12,6 +12,7 @@
   "scripts": {
     "native": "node scripts/native.mjs",
     "build": "node scripts/build.mjs",
+    "build:demo": "node scripts/renderer.mjs",
     "start": "npm run build && electron .",
     "check": "tsc --noEmit",
     "smoke:native": "tsx scripts/check-native.ts",
