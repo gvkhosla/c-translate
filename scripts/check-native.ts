@@ -1,0 +1,40 @@
+// Decode the public JFK fixture that ships with the pinned whisper.cpp source.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { openWhisper } from '../src/whisper.js';
+const wav = await readFile(
+  '.native/build/_deps/whisper_src-src/samples/jfk.wav',
+);
+let pcm: Int16Array | undefined;
+for (let i = 12; i + 8 <= wav.length; ) {
+  const n = wav.readUInt32LE(i + 4);
+  if (wav.toString('ascii', i, i + 4) === 'data') {
+    const b = wav.subarray(i + 8, i + 8 + n);
+    pcm = Int16Array.from({ length: b.length / 2 }, (_, j) =>
+      b.readInt16LE(j * 2),
+    );
+    break;
+  }
+  i += 8 + n + (n % 2);
+}
+assert(pcm, 'missing PCM fixture');
+const lifetime = new AbortController();
+const worker = await openWhisper(
+  resolve('.native/build/out/meeting-asr'),
+  resolve(
+    process.argv[2] ||
+      process.env.MEETING_MODEL ||
+      'models/ggml-large-v3-turbo-q5_0.bin',
+  ),
+  lifetime.signal,
+);
+try {
+  for (let pass = 0; pass < 2; pass++) {
+    const text = await worker.decode(pcm, lifetime.signal);
+    assert.match(text, /country/i);
+    console.log(`Decode ${pass + 1} (same model process): ${text}`);
+  }
+} finally {
+  worker.dispose();
+}
