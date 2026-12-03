@@ -48,7 +48,7 @@ test(
           yield* host.start;
           yield* host.stop;
           assert.equal(releases, 2);
-          assert.equal(host.active, false);
+          assert.equal(yield* host.active, false);
         }),
       ),
     ),

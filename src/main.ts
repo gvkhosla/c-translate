@@ -62,9 +62,9 @@ const modelPath = Effect.suspend(() =>
     ...(!app.isPackaged ? [join(root, 'models', defaultModel)] : []),
   ]),
 );
-const config = Effect.gen(function*(){
-  const path=yield* modelPath;
-  const fs=yield* FileSystem;
+const config = Effect.gen(function* () {
+  const path = yield* modelPath;
+  const fs = yield* FileSystem;
   const problem = !(yield* fs.exists(binary))
     ? 'Build the native worker with npm run native.'
     : !path
@@ -77,33 +77,39 @@ const config = Effect.gen(function*(){
     problem,
   };
 });
-const recordings = Effect.gen(function*(){
-  const services=yield* Effect.context<DesktopPlatform>();
-  return yield* makeRecordings(Effect.gen(function* () {
-    const path = yield* modelPath;
-    if (!path)
-      return yield* Effect.fail(
-        failure('model', 'Choose a local Whisper model first.'),
-      );
-    const worker = yield* openWhisper(binary, path);
-    return {
-      decode: worker.decode,
-      sketch: (notes: string, prior: import('./domain.js').Card | null) =>
-        provider
-          ? makeSketch(provider, notes, prior).pipe(Effect.provide(services))
-          : Effect.fail(failure('sketch', 'Sketch provider unavailable.')),
-      onEvent: (event: import('./session.js').SessionEvent) => {
-        if (event.type === 'line') unsaved = true;
-        if (win && !win.isDestroyed())
-          win.webContents.send('studio:event', event);
-      },
-    };
-  }).pipe(Effect.provide(services)));
+const recordings = Effect.gen(function* () {
+  const services = yield* Effect.context<DesktopPlatform>();
+  return yield* makeRecordings(
+    Effect.gen(function* () {
+      const path = yield* modelPath;
+      if (!path)
+        return yield* Effect.fail(
+          failure('model', 'Choose a local Whisper model first.'),
+        );
+      const worker = yield* openWhisper(binary, path);
+      return {
+        decode: worker.decode,
+        sketch: (notes: string, prior: import('./domain.js').Card | null) =>
+          provider
+            ? makeSketch(provider, notes, prior).pipe(Effect.provide(services))
+            : Effect.fail(failure('sketch', 'Sketch provider unavailable.')),
+        onEvent: (event: import('./session.js').SessionEvent) => {
+          if (event.type === 'line') unsaved = true;
+          if (win && !win.isDestroyed())
+            win.webContents.send('studio:event', event);
+        },
+      };
+    }).pipe(Effect.provide(services)),
+  );
 });
 const Recordings = Context.GenericTag<Effect.Effect.Success<typeof recordings>>(
   'MeetingSketch/Recordings',
 );
-const runtime = ManagedRuntime.make(Layer.scoped(Recordings, recordings).pipe(Layer.provideMerge(DesktopPlatform)));
+const runtime = ManagedRuntime.make(
+  Layer.scoped(Recordings, recordings).pipe(
+    Layer.provideMerge(DesktopPlatform),
+  ),
+);
 const host = runtime.runSync(Recordings);
 
 function windowRef() {
@@ -134,7 +140,7 @@ function handle<K extends Command, E>(
 handle('config', () => config);
 handle('chooseModel', () =>
   Effect.gen(function* () {
-    if (host.active || selecting)
+    if ((yield* host.active) || selecting)
       return yield* Effect.fail(
         failure(
           'model',
@@ -172,7 +178,9 @@ handle('chooseModel', () =>
         path = result.filePaths[0] || '';
       }
       if (path) {
-        yield* (yield* FileSystem).writeFileString(preference(), path, { mode: 0o600 });
+        yield* (yield* FileSystem).writeFileString(preference(), path, {
+          mode: 0o600,
+        });
         picked = path;
       }
     }).pipe(
@@ -229,7 +237,9 @@ handle('exportText', (text: unknown) =>
       }),
     );
     if (result.canceled || !result.filePath) return false;
-    yield* (yield* FileSystem).writeFileString(result.filePath, text, { mode: 0o600 });
+    yield* (yield* FileSystem).writeFileString(result.filePath, text, {
+      mode: 0o600,
+    });
     unsaved = false;
     return true;
   }),
@@ -257,7 +267,7 @@ const launch = Effect.gen(function* () {
   });
   w.on('close', (e) => {
     if (
-      (host.active || unsaved) &&
+      (runtime.runSync(host.active) || unsaved) &&
       dialog.showMessageBoxSync(w, {
         type: 'warning',
         message: 'Close without keeping this session?',
@@ -281,7 +291,7 @@ const launch = Effect.gen(function* () {
 });
 const bootstrap = Effect.gen(function* () {
   yield* io('electron', () => app.whenReady());
-  const fs=yield* FileSystem;
+  const fs = yield* FileSystem;
   picked = yield* fs.readFileString(preference()).pipe(
     Effect.map((s) => s.trim()),
     Effect.orElseSucceed(() => ''),
@@ -293,21 +303,29 @@ const bootstrap = Effect.gen(function* () {
     '/app.js': 'text/javascript',
     '/capture.js': 'text/javascript',
   };
-  protocol.handle('studio', (req) => runtime.runPromise(Effect.gen(function*(){
-    const u = new URL(req.url);
-    if (u.host !== 'local' || !(u.pathname in types))
-      return new Response(null, { status: 404 });
-    const body = yield* fs.readFile(
-      join(assets, u.pathname === '/' ? 'index.html' : u.pathname.slice(1)),
-    );
-    return new Response(new Uint8Array(body), {
-      headers: {
-        'Content-Type': types[u.pathname] + '; charset=utf-8',
-        'Content-Security-Policy':
-          "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; worker-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'",
-      },
-    });
-  }).pipe(Effect.catchAll(()=>Effect.succeed(new Response(null,{status:404}))))));
+  protocol.handle('studio', (req) =>
+    runtime.runPromise(
+      Effect.gen(function* () {
+        const u = new URL(req.url);
+        if (u.host !== 'local' || !(u.pathname in types))
+          return new Response(null, { status: 404 });
+        const body = yield* fs.readFile(
+          join(assets, u.pathname === '/' ? 'index.html' : u.pathname.slice(1)),
+        );
+        return new Response(new Uint8Array(body), {
+          headers: {
+            'Content-Type': types[u.pathname] + '; charset=utf-8',
+            'Content-Security-Policy':
+              "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; worker-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'",
+          },
+        });
+      }).pipe(
+        Effect.catchAll(() =>
+          Effect.succeed(new Response(null, { status: 404 })),
+        ),
+      ),
+    ),
+  );
   browserSession.defaultSession.setPermissionRequestHandler((wc, p, cb, d) =>
     cb(
       wc === win?.webContents &&
