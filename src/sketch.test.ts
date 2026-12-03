@@ -24,6 +24,10 @@ process.stdin.on('end', () => {
     setInterval(() => {}, 60000);
     return;
   }
+  if (speech === 'large file') {
+    fs.writeFileSync(process.argv[process.argv.indexOf('-o') + 1], '€'.repeat(86000));
+    return;
+  }
   if (speech === 'not signed in') process.exit(1);
   if (speech === 'malformed') { process.stdout.write('{}'); return; }
   const card = JSON.stringify({ read: speech, steps: prior.steps, check: '' });
@@ -85,7 +89,9 @@ test(
       /sign-in and subscription/,
     );
     await assert.rejects(run('claude', 'malformed'), /invalid card/);
-    await assert.rejects(run('claude', 'overflow'), /sign-in and subscription/);
+    await assert.rejects(run('claude', 'overflow'), /output exceeded/);
+    await assertReleased();
+    await assert.rejects(run('codex', 'large file'), /output exceeded/);
     await assertReleased();
     await rm(probe);
     await Effect.runPromise(
