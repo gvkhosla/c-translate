@@ -1,0 +1,108 @@
+import * as NodeContext from '@effect/platform-node/NodeContext';
+import { Effect, Fiber, TestClock, TestContext, TestServices } from 'effect';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { makeSketch } from './sketch.js';
+
+// Stand-ins for the subscription CLIs. Inspect only synthetic credential names, never their values.
+const provider = `#!${process.execPath}
+const fs = require('node:fs');
+process.on('SIGTERM', () => {});
+fs.writeFileSync(process.env.SKETCH_PROBE, JSON.stringify({ cwd: process.cwd(), pid: process.pid }));
+if (['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'].some(key => key in process.env)) process.exit(1);
+let prompt = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', chunk => { prompt += chunk });
+process.stdin.on('end', () => {
+  const { speech, prior } = JSON.parse(prompt.split('\\n').at(-1));
+  if (speech === 'overflow' || speech === 'hang') {
+    if (speech === 'overflow') process.stdout.write('x'.repeat(256001));
+    setInterval(() => {}, 60000);
+    return;
+  }
+  if (speech === 'not signed in') process.exit(1);
+  if (speech === 'malformed') { process.stdout.write('{}'); return; }
+  const card = JSON.stringify({ read: speech, steps: prior.steps, check: '' });
+  const output = process.argv.indexOf('-o');
+  if (output !== -1) {
+    fs.writeFileSync(process.argv[output + 1], card);
+    process.stdout.write('irrelevant Codex status output');
+  } else {
+    process.stderr.write(Buffer.alloc(512000), () => {
+      process.stdout.write('\`\`\`json\\n' + card + '\\n\`\`\`');
+    });
+  }
+});`;
+
+test(
+  'Sketch uses subscription-only children, reads each output channel and releases the temporary workspace',
+  { timeout: 5000 },
+  async (t) => {
+    const bin = await mkdtemp(join(tmpdir(), 'sketch-cli-test-'));
+    t.after(() => rm(bin, { recursive: true, force: true }));
+    const probe = join(bin, 'probe');
+    for (const [key, value] of Object.entries({
+      PATH: `${bin}:${process.env.PATH}`,
+      SKETCH_PROBE: probe,
+      OPENAI_API_KEY: 'test',
+      ANTHROPIC_API_KEY: 'test',
+      ANTHROPIC_AUTH_TOKEN: 'test',
+    })) {
+      const before = process.env[key];
+      process.env[key] = value;
+      t.after(() => {
+        if (before === undefined) delete process.env[key];
+        else process.env[key] = before;
+      });
+    }
+    for (const name of ['codex', 'claude'])
+      await writeFile(join(bin, name), provider, { mode: 0o700 });
+    const prior = { read: 'previous', steps: ['first', 'second'], check: '?' };
+    const run = (name: 'codex' | 'claude', text: string) =>
+      Effect.runPromise(
+        makeSketch(name, text, prior).pipe(Effect.provide(NodeContext.layer)),
+      );
+    const assertReleased = async () => {
+      const { cwd, pid } = JSON.parse(await readFile(probe, 'utf8'));
+      assert.equal(existsSync(cwd), false);
+      assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    };
+    for (const name of ['codex', 'claude'] as const) {
+      const speech = 'clarifié\n"now"';
+      assert.deepEqual(await run(name, speech), {
+        read: speech,
+        steps: prior.steps,
+        check: '',
+      });
+      await assertReleased();
+    }
+    await assert.rejects(
+      run('claude', 'not signed in'),
+      /sign-in and subscription/,
+    );
+    await assert.rejects(run('claude', 'malformed'), /invalid card/);
+    await assert.rejects(run('claude', 'overflow'), /sign-in and subscription/);
+    await assertReleased();
+    await rm(probe);
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const child = yield* Effect.fork(makeSketch('claude', 'hang', prior));
+        while (!existsSync(probe))
+          yield* TestServices.provideLive(Effect.sleep('10 millis'));
+        yield* TestClock.adjust('1 minute');
+        assert.match(
+          (yield* Effect.flip(Fiber.join(child))).message,
+          /Sketch provider timed out/,
+        );
+      }).pipe(
+        Effect.provide(NodeContext.layer),
+        Effect.provide(TestContext.TestContext),
+      ),
+    );
+    await assertReleased();
+  },
+);

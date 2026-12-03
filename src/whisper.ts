@@ -1,58 +1,72 @@
-import { spawn } from 'node:child_process';
-import { Effect } from 'effect';
-import { failure, io } from './domain.js';
+import { Command, type CommandExecutor } from '@effect/platform';
+import { Chunk, Effect, Option, Queue, Stream } from 'effect';
+import { failure } from './domain.js';
 
-/** Own the child *before* waiting for its ready frame, so cancelling warmup cannot orphan it. */
+const killWorker = (proc: CommandExecutor.Process) =>
+  proc.kill('SIGKILL').pipe(Effect.whenEffect(proc.isRunning), Effect.ignore);
+
+/** Own the child before waiting for its ready frame, so cancelling warmup cannot orphan it. */
 export const openWhisper = (binary: string, model: string) =>
   Effect.gen(function* () {
     const proc = yield* Effect.acquireRelease(
-      Effect.try({
-        try: () =>
-          spawn(binary, [model], { stdio: ['pipe', 'pipe', 'ignore'] }),
-        catch: () => failure('whisper', 'Cannot launch local Whisper worker.'),
-      }),
-      (p) =>
-        Effect.sync(() => {
-          p.kill('SIGKILL');
-        }),
+      Command.start(Command.make(binary, model)).pipe(
+        Effect.mapError(() =>
+          failure('whisper', 'Cannot launch local Whisper worker.'),
+        ),
+      ),
+      killWorker,
     );
-    let fault: Error | undefined;
-    proc.on('error', (e) => {
-      fault = e;
-    });
-    proc.stdin.on('error', (e) => {
-      fault = e;
-    });
-    const chunks = proc.stdout[Symbol.asyncIterator]();
-    let bytes: Buffer = Buffer.alloc(0);
-    const frame = io('whisper', async () => {
-      while (true) {
-        if (fault) throw fault;
-        if (bytes.length >= 4) {
-          const length = bytes.readUInt32LE();
-          if (length > 1024 * 1024) throw Error('Invalid Whisper response.');
-          if (bytes.length >= length + 4) {
-            const text = bytes.toString('utf8', 4, length + 4).trim();
-            bytes = bytes.subarray(length + 4);
-            return text;
-          }
-        }
-        const next = await chunks.next();
-        if (next.done) throw Error('Local transcriber stopped.');
-        bytes = Buffer.concat([bytes, next.value]);
-      }
-    }).pipe(
-      Effect.timeoutFail({
-        duration: '2 minutes',
-        onTimeout: () => failure('whisper', 'Whisper timed out.'),
-      }),
-      Effect.onError(() =>
-        Effect.sync(() => {
-          proc.kill('SIGKILL');
-        }),
+    yield* Effect.forkScoped(Stream.runDrain(proc.stderr));
+    // Running stdin's sink to completion closes the pipe. Keep one writer for the model's lifetime.
+    const input = yield* Queue.bounded<Uint8Array>(1);
+    yield* Effect.forkScoped(
+      Stream.run(Stream.fromQueue(input), proc.stdin).pipe(
+        Effect.catchAll(() => killWorker(proc)),
       ),
     );
-    const ready = yield* frame.pipe(
+    const pull = yield* Stream.toPull(Stream.rechunk(proc.stdout, 1));
+    let remaining: Uint8Array = new Uint8Array();
+    const readBytes = (size: number) =>
+      Effect.gen(function* () {
+        const bytes = Buffer.allocUnsafe(size);
+        for (let offset = 0; offset < size; ) {
+          if (!remaining.length) {
+            const chunk = yield* pull.pipe(
+              Effect.mapError((end) =>
+                failure(
+                  'whisper',
+                  Option.isSome(end)
+                    ? end.value.message
+                    : 'Local transcriber stopped.',
+                ),
+              ),
+            );
+            remaining = Chunk.unsafeHead(chunk); // rechunk(1) emits exactly one buffer
+          }
+          const n = Math.min(remaining.length, size - offset);
+          bytes.set(remaining.subarray(0, n), offset);
+          remaining = remaining.subarray(n);
+          offset += n;
+        }
+        return bytes;
+      });
+    const exchange = (send: Effect.Effect<unknown>) =>
+      Effect.gen(function* () {
+        yield* send;
+        const length = (yield* readBytes(4)).readUInt32LE();
+        if (length > 1024 * 1024)
+          return yield* Effect.fail(
+            failure('whisper', 'Invalid Whisper response.'),
+          );
+        return (yield* readBytes(length)).toString('utf8').trim();
+      }).pipe(
+        Effect.timeoutFail({
+          duration: '2 minutes',
+          onTimeout: () => failure('whisper', 'Whisper timed out.'),
+        }),
+        Effect.onError(() => killWorker(proc)),
+      );
+    const ready = yield* exchange(Effect.void).pipe(
       Effect.mapError(() =>
         failure(
           'whisper',
@@ -64,24 +78,31 @@ export const openWhisper = (binary: string, model: string) =>
       return yield* Effect.fail(
         failure('whisper', 'Unexpected Whisper response.'),
       );
+    const serial = yield* Effect.makeSemaphore(1);
     return {
       decode: (pcm: Int16Array) =>
-        Effect.gen(function* () {
-          if (!pcm.length || pcm.length > 320000)
-            return yield* Effect.fail(
-              failure('whisper', 'Invalid segment length.'),
+        serial.withPermits(1)(
+          Effect.gen(function* () {
+            if (!pcm.length || pcm.length > 320000)
+              return yield* Effect.fail(
+                failure('whisper', 'Invalid segment length.'),
+              );
+            if (
+              !(yield* proc.isRunning.pipe(
+                Effect.mapError((e) => failure('whisper', e.message)),
+              ))
+            )
+              return yield* Effect.fail(
+                failure('whisper', 'Worker is no longer available.'),
+              );
+            const packet = Buffer.allocUnsafe(4 + pcm.byteLength);
+            packet.writeUInt32LE(pcm.byteLength);
+            packet.set(
+              new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength),
+              4,
             );
-          if (proc.killed || proc.exitCode !== null)
-            return yield* Effect.fail(
-              failure('whisper', 'Worker is no longer available.'),
-            );
-          const header = Buffer.alloc(4);
-          header.writeUInt32LE(pcm.byteLength);
-          proc.stdin.write(header);
-          proc.stdin.write(
-            Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength),
-          );
-          return yield* frame;
-        }),
+            return yield* exchange(Queue.offer(input, packet));
+          }),
+        ),
     };
   });

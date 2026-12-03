@@ -1,4 +1,5 @@
 // Decode the public JFK fixture that ships with the pinned whisper.cpp source.
+import * as NodeContext from '@effect/platform-node/NodeContext';
 import { Effect } from 'effect';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -38,5 +39,5 @@ await Effect.runPromise(
         console.log(`Decode ${pass + 1} (same model process): ${text}`);
       }
     }),
-  ),
+  ).pipe(Effect.provide(NodeContext.layer)),
 );
