@@ -11,6 +11,7 @@ export interface SessionDeps {
   sketch: (
     notes: string,
     prior: Card | null,
+    recent: readonly string[],
   ) => Effect.Effect<Card | null, StudioError>;
   onEvent: (event: SessionEvent) => Effect.Effect<void>;
 }

@@ -13,6 +13,7 @@ export const makeSketchLane = (
   sketch: (
     notes: string,
     prior: Card | null,
+    recent: readonly string[],
   ) => Effect.Effect<Card | null, StudioError>,
   emit: (e: SessionEvent) => Effect.Effect<void>,
 ) =>
@@ -35,13 +36,16 @@ export const makeSketchLane = (
       const consent = Symbol(),
         queue = yield* Queue.dropping<string>(5),
         prior = yield* Ref.make<Card | null>(null);
+      // A null card is not a reason to forget what an ambiguous pronoun or term refers to.
+      // The window belongs to this opt-in only, never the notebook transcript.
+      const history = yield* Ref.make<readonly string[]>([]);
       const worker = yield* Effect.forkIn(
         Effect.gen(function* () {
           for (;;) {
             const text = yield* Queue.take(queue);
             if ((yield* Ref.get(active))?.consent !== consent) return;
             const answer = yield* Effect.either(
-              sketch(text, yield* Ref.get(prior)),
+              sketch(text, yield* Ref.get(prior), yield* Ref.get(history)),
             );
             if ((yield* Ref.get(active))?.consent !== consent) return;
             if (answer._tag === 'Left') {
@@ -52,6 +56,10 @@ export const makeSketchLane = (
                 });
               return;
             }
+            yield* Ref.update(history, (recent) => [
+              ...recent.slice(-1),
+              text.slice(0, 1000),
+            ]);
             if (answer.right) {
               yield* Ref.set(prior, answer.right);
               yield* emit({ type: 'card', card: answer.right });

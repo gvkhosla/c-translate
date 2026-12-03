@@ -402,7 +402,7 @@ export const makeNotebook = (ports: NotebookPorts) =>
         !(yield* ports.ask(
           'Separate consent',
           'Enable cloud sketches?',
-          `New transcript text and the prior sketch will be sent to ${config.provider}. Audio stays on this device. Turning this off cannot recall text already shared.`,
+          `New phrases go to ${config.provider} with up to two earlier phrases from this opt-in and the prior sketch. Audio stays on this device. Turning this off cannot recall text already shared.`,
           'Agree and enable',
         ))
       )

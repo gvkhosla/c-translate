@@ -36,9 +36,9 @@ export const makeStudio = (
         const worker = yield* openWorker(path);
         return {
           decode: worker.decode,
-          sketch: (notes, prior) =>
+          sketch: (notes, prior, recent) =>
             provider
-              ? makeSketch(provider, notes, prior).pipe(
+              ? makeSketch(provider, notes, prior, recent).pipe(
                   Effect.provide(services),
                 )
               : Effect.fail(failure('sketch', 'Sketch provider unavailable.')),
