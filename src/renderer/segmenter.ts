@@ -32,13 +32,15 @@ export const makeSegmenter = (rate: number) => {
   };
   const push = (data: Float32Array): Option.Option<Segment> => {
     if (!data.length) return Option.none();
-    let energy = 0;
-    for (const sample of data) {
-      const x = Math.max(-1, Math.min(1, sample));
-      ring[end] = Math.round(x * 32767);
-      end = (end + 1) % capacity;
+    let energy = 0,
+      cursor = end;
+    for (let i = 0; i < data.length; i++) {
+      const x = Math.max(-1, Math.min(1, data[i]));
+      ring[cursor++] = Math.round(x * 32767);
+      if (cursor === capacity) cursor = 0;
       energy += x * x;
     }
+    end = cursor;
     size = Math.min(capacity, size + data.length);
     total += data.length;
     if (energy / data.length > 0.006 ** 2) {
