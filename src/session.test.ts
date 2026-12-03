@@ -77,7 +77,7 @@ async function setup() {
         decode: (pcm) => io('decode', (signal) => decode.run(pcm, signal)),
         sketch: (notes, prior) =>
           io('sketch', (signal) => sketch.run({ notes, prior }, signal)),
-        onEvent: events.send,
+        onEvent: (e) => Effect.sync(() => events.send(e)),
       }),
     ).pipe(Scope.extend(scope)),
   );

@@ -36,7 +36,7 @@ test(
               return {
                 decode: () => Effect.succeed('hello'),
                 sketch: () => Effect.succeed(null),
-                onEvent: () => {},
+                onEvent: () => Effect.void,
               } satisfies SessionDeps;
             }),
           );

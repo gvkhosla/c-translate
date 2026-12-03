@@ -93,11 +93,12 @@ const recordings = Effect.gen(function* () {
           provider
             ? makeSketch(provider, notes, prior).pipe(Effect.provide(services))
             : Effect.fail(failure('sketch', 'Sketch provider unavailable.')),
-        onEvent: (event: import('./session.js').SessionEvent) => {
-          if (event.type === 'line') unsaved = true;
-          if (win && !win.isDestroyed())
-            win.webContents.send('studio:event', event);
-        },
+        onEvent: (event: import('./session.js').SessionEvent) =>
+          Effect.sync(() => {
+            if (event.type === 'line') unsaved = true;
+            if (win && !win.isDestroyed())
+              win.webContents.send('studio:event', event);
+          }),
       };
     }).pipe(Effect.provide(services)),
   );
