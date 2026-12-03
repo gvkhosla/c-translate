@@ -1,11 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { FileSystem, HttpClient } from '@effect/platform';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { Readable, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import { Effect } from 'effect';
-import { io, failure } from './domain.js';
+import { Effect, Stream } from 'effect';
+import { failure } from './domain.js';
 export const defaultModel = 'ggml-large-v3-turbo-q5_0.bin';
 const turbo = {
   name: defaultModel,
@@ -14,6 +11,8 @@ const turbo = {
   bytes: 574041195,
   sha256: '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2',
 };
+const downloadFailed =
+  'Model download failed. Check your connection or choose a model file.';
 
 /** A .part file is never published before both length and digest match. */
 export const downloadModel = (
@@ -23,45 +22,42 @@ export const downloadModel = (
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
-      yield* io('model', () => mkdir(dir, { recursive: true }));
-      const dest = join(dir, spec.name);
-      const tmp = yield* Effect.acquireRelease(
-        Effect.sync(() => dest + '.' + randomUUID() + '.part'),
-        (path) =>
-          Effect.promise(() => rm(path, { force: true })).pipe(
-            Effect.ensuring(Effect.sync(() => progress(-1))),
-          ),
-      );
-      const verified = yield* io('model', async (signal) => {
-        const r = await fetch(spec.url, { signal });
-        if (!r.ok || !r.body)
-          throw Error(
-            'Model download failed. Check your connection or choose a model file.',
-          );
-        let n = 0;
-        const digest = createHash('sha256');
-        const meter = new Transform({
-          transform(chunk, _, cb) {
-            n += chunk.length;
-            if (n > spec.bytes) return cb(Error('Unexpected model size.'));
-            digest.update(chunk);
-            progress(n / spec.bytes);
-            cb(null, chunk);
-          },
-        });
-        await pipeline(
-          Readable.from(r.body as unknown as AsyncIterable<Uint8Array>),
-          meter,
-          createWriteStream(tmp, { flags: 'wx', mode: 0o600 }),
-          { signal },
-        );
-        return n === spec.bytes && digest.digest('hex') === spec.sha256;
+      const fs = yield* FileSystem.FileSystem;
+      const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+      yield* fs.makeDirectory(dir, { recursive: true });
+      const staging = yield* fs.makeTempDirectoryScoped({
+        directory: dir,
+        prefix: '.model-download-',
       });
-      if (!verified)
+      const tmp = join(staging, 'model.part');
+      const response = yield* client.get(spec.url);
+      if (response.status < 200 || response.status >= 300)
+        return yield* Effect.fail(new Error(downloadFailed));
+
+      let bytes = 0;
+      const digest = createHash('sha256');
+      yield* response.stream.pipe(
+        Stream.mapError((e) =>
+          e.reason === 'EmptyBody' ? new Error(downloadFailed) : e,
+        ),
+        Stream.tap((chunk) => {
+          bytes += chunk.byteLength;
+          if (bytes > spec.bytes)
+            return Effect.fail(new Error('Unexpected model size.'));
+          digest.update(chunk);
+          return Effect.sync(() => progress(bytes / spec.bytes));
+        }),
+        Stream.run(fs.sink(tmp, { flag: 'wx', mode: 0o600 })),
+      );
+      if (bytes !== spec.bytes || digest.digest('hex') !== spec.sha256)
         return yield* Effect.fail(
-          failure('model', 'Model verification failed. Nothing was installed.'),
+          new Error('Model verification failed. Nothing was installed.'),
         );
-      yield* io('model', () => rename(tmp, dest));
+      const dest = join(dir, spec.name);
+      yield* Effect.uninterruptible(fs.rename(tmp, dest));
       return dest;
     }),
+  ).pipe(
+    Effect.mapError((e) => failure('model', e.message)),
+    Effect.ensuring(Effect.sync(() => progress(-1))),
   );

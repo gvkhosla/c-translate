@@ -1,16 +1,15 @@
+import { Command, FileSystem } from '@effect/platform';
 import { Effect } from 'effect';
-import { constants } from 'node:fs';
-import { access, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
-import { io } from './domain.js';
 import type { Provider } from './sketch.js';
 export const firstModel = (paths: ReadonlyArray<string | undefined>) =>
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
     for (const path of paths) {
       if (
         path &&
-        (yield* io('model', () => stat(path)).pipe(
-          Effect.map((s) => s.isFile()),
+        (yield* fs.stat(path).pipe(
+          Effect.map((s) => s.type === 'File'),
           Effect.orElseSucceed(() => false),
         ))
       )
@@ -21,6 +20,7 @@ export const firstModel = (paths: ReadonlyArray<string | undefined>) =>
 export const findProvider = Effect.gen(function* () {
   const pref = process.env.MEETING_SKETCH_PROVIDER;
   if (pref === 'off') return null;
+  const fs = yield* FileSystem.FileSystem;
   const candidates: Provider[] =
     pref === 'claude'
       ? ['claude']
@@ -29,11 +29,13 @@ export const findProvider = Effect.gen(function* () {
         : ['codex', 'claude'];
   for (const name of candidates)
     for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+      const path = join(dir, name);
+      if (!(yield* fs.exists(path).pipe(Effect.orElseSucceed(() => false))))
+        continue;
+      // FileSystem.access has no X_OK option. Let the OS check effective access.
       if (
-        yield* io('provider', () =>
-          access(join(dir, name), constants.X_OK),
-        ).pipe(
-          Effect.as(true),
+        yield* Command.exitCode(Command.make('/bin/test', '-x', path)).pipe(
+          Effect.map((code) => code === 0),
           Effect.orElseSucceed(() => false),
         )
       )
