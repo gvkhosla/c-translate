@@ -92,8 +92,8 @@
           <span class="index">02 / Interpret</span>
           <h3>Working sketch</h3>
           <p>
-            With separate consent, turn a proposal into a small flow the room
-            can question and correct.
+            With separate consent, see what a proposal could mean. A spoken
+            clarification can revise the sketch without changing the transcript.
           </p>
         </div>
       </section>
@@ -112,7 +112,7 @@
         <section id="transcriptPane" aria-label="Transcript">
           <div class="sectionhead">
             <div>
-              <span class="index">01 / Capture</span>
+              <span class="index">Local record</span>
               <h2>Transcript</h2>
             </div>
             <button id="export" disabled>Export transcript</button>
@@ -135,7 +135,7 @@
         <section id="sketchPane" aria-label="Working sketch">
           <div class="sectionhead">
             <div>
-              <span class="index">02 / Interpret</span>
+              <span class="index">Interpretation</span>
               <h2>Working sketch</h2>
             </div>
             <button id="present" aria-pressed="false" hidden>
@@ -148,20 +148,59 @@
               <h3 id="sketchEmptyTitle"></h3>
               <p id="sketchIntro"></p>
             </div>
-            <article id="card" hidden aria-live="polite">
+            <article id="card" hidden aria-live="polite" aria-atomic="true">
               <div class="sheet-label index">
-                <span>Current reading</span
+                <span id="readingLabel">Current reading</span
                 ><svg viewBox="0 0 30 12" aria-hidden="true">
                   <path d="m1 10 8-8m0 8 8-8m0 8 8-8" />
                 </svg>
               </div>
               <h3 id="reading"></h3>
+              <div
+                id="alternatives"
+                role="group"
+                aria-label="Possible meanings"
+                hidden
+              >
+                <p id="alternativeA"></p>
+                <span class="junction">or</span>
+                <p id="alternativeB"></p>
+              </div>
               <ol id="steps" aria-label="Sketch flow"></ol>
               <div id="question">
                 <h4 class="index">Question for the room</h4>
                 <p id="check"></p>
               </div>
             </article>
+            <div id="grounding" hidden>
+              <p class="index">Source phrase</p>
+              <blockquote id="sourcePhrase"></blockquote>
+            </div>
+            <p id="clarificationHint" hidden></p>
+            <div id="roomNote" hidden>
+              <div class="note-head">
+                <p class="index">Room’s wording</p>
+                <button id="clearRoomNote" type="button">Clear wording</button>
+              </div>
+              <p id="roomNoteText"></p>
+            </div>
+            <form id="roomClarifier" hidden>
+              <label for="roomWording">Add the room’s own wording</label>
+              <div class="wording-controls">
+                <input
+                  id="roomWording"
+                  type="text"
+                  maxlength="220"
+                  autocomplete="off"
+                  aria-describedby="wordingPrivacy"
+                  required
+                />
+                <button type="submit">Record wording</button>
+              </div>
+              <p id="wordingPrivacy">
+                Stored only in this session. Visible when you present.
+              </p>
+            </form>
           </div>
         </section>
       </div>

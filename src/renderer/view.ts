@@ -28,19 +28,40 @@ function present(presenting: boolean) {
     : 'Present sketch';
   $('present').setAttribute('aria-pressed', String(presenting));
 }
-function draw(card: Card | null) {
+type ViewCard = Card & {
+  readonly fork?: {
+    readonly term: string;
+    readonly alternatives: readonly [string, string];
+  };
+  readonly source?: string;
+};
+function draw(card: ViewCard | null) {
+  const fork = card?.fork;
+  const workspace = $('workspace');
+  const firstPane = card ? $('sketchPane') : $('transcriptPane');
+  if (workspace.firstElementChild !== firstPane) workspace.prepend(firstPane);
+  workspace.classList.toggle('has-card', !!card);
   $('card').hidden = !card;
   $('sketchEmpty').hidden = Boolean(card);
-  $('reading').textContent = card?.read || '';
+  $('readingLabel').textContent = fork
+    ? 'One phrase, two readings'
+    : 'Current reading';
+  $('reading').textContent = fork ? `“${fork.term}”` : card?.read || '';
+  $('alternatives').hidden = !fork;
+  $('alternativeA').textContent = fork?.alternatives[0] || '';
+  $('alternativeB').textContent = fork?.alternatives[1] || '';
+  $('steps').hidden = !!fork;
   $('steps').replaceChildren(
-    ...(card?.steps || []).map((step) => {
+    ...(fork ? [] : card?.steps || []).map((step) => {
       const li = document.createElement('li');
       li.textContent = step;
       return li;
     }),
   );
-  $('check').textContent = card?.check || '';
-  $('question').hidden = !card?.check;
+  const question =
+    card?.check || (fork ? 'Which reading fits what you mean?' : '');
+  $('check').textContent = question;
+  $('question').hidden = !question;
   $('present').hidden = !card;
 }
 
@@ -103,6 +124,12 @@ export function notebookView() {
     if (previous?.lines !== n.lines) renderLines(n.lines, previous?.lines);
     if (previous?.card !== n.card) draw(n.card);
     if (previous?.presenting !== n.presenting) present(n.presenting);
+    if (previous?.card !== n.card || previous?.presenting !== n.presenting) {
+      const card: ViewCard | null = n.card;
+      const source = n.presenting ? '' : card?.source?.trim();
+      $('grounding').hidden = !source;
+      $('sourcePhrase').textContent = source || '';
+    }
     if (previous?.notice !== n.notice) {
       $('notice').textContent = n.notice;
       $('notice').hidden = !n.notice;
@@ -168,7 +195,7 @@ function renderControls(n: Notebook) {
       'Renewal & access',
       turn === 0
         ? 'Read a two-turn example. No microphone or model is used.'
-        : `Turn ${turn} of 2 · ${turn === 1 ? 'Read the correction to revise the sketch.' : 'The correction is reflected in the sketch.'}`,
+        : `Turn ${turn} of 2 · ${turn === 1 ? 'Compare the possible readings.' : 'Read the sketch after the clarification.'}`,
       ['Try example', 'Show correction', 'Replay example'][turn],
     ],
   };
@@ -189,7 +216,7 @@ function renderControls(n: Notebook) {
   );
   document.body.dataset.phase = phase;
   document.body.classList.toggle('start', startScreen);
-  document.body.classList.toggle('compact-transport', !startScreen && !demo);
+  document.body.classList.toggle('compact-transport', !startScreen);
   $('guide').hidden = !startScreen;
   $('workspace').hidden = startScreen;
   const hasSketch = !!n.card || sketchEnabled || recording;
@@ -252,6 +279,13 @@ function renderControls(n: Notebook) {
         : sketchEnabled
           ? `New transcript text goes to ${provider}. Audio stays on this device.`
           : `Optional · ${provider}. New text is shared only if everyone agrees.`);
+  $('clarificationHint').hidden =
+    !n.card || !(demo || (recording && sketchEnabled));
+  $('clarificationHint').textContent = demo
+    ? turn === 1
+      ? 'Show the correction to see how a spoken clarification revises this sketch.'
+      : 'The second phrase revised the sketch. Both original phrases stay in the transcript.'
+    : 'Clarify aloud. After a pause, your next phrase can revise this sketch; the original words stay in the transcript.';
   $('toggle').hidden = !recording || !config.provider;
   $('toggle').disabled = n.sketchRequest !== null;
   $('toggle').textContent = sketchEnabled
