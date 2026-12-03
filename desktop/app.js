@@ -45,6 +45,20 @@
     $('notice').textContent = message;
     $('notice').hidden = !message;
   }
+  let presenting = false;
+  function present(on) {
+    presenting = on && !$('card').hidden;
+    document.body.classList.toggle('presenting', presenting);
+    $('transcriptPane').hidden = presenting;
+    $('present').textContent = presenting
+      ? 'Return to transcript'
+      : 'Present sketch';
+    $('present').setAttribute('aria-pressed', String(presenting));
+  }
+  $('present').onclick = () => present(!presenting);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && presenting && !$('dialog').open) present(false);
+  });
   function draw(card) {
     $('card').hidden = !card;
     $('sketchEmpty').hidden = Boolean(card);
@@ -58,6 +72,8 @@
     );
     $('check').textContent = card?.check || '';
     $('question').hidden = !card?.check;
+    $('present').hidden = !card;
+    if (!card) present(false);
   }
   function append(start, text) {
     if (!text?.trim() || !Number.isFinite(start)) return;
@@ -95,9 +111,9 @@
     const labels = {
       loading: ['Local setup', 'Checking local configuration…', 'Please wait'],
       idle: [
-        config.ready ? 'Microphone off' : 'Setup needed',
+        config.ready ? 'Record a meeting' : 'Set up local transcription',
         config.ready
-          ? 'Start when everyone in the room is ready.'
+          ? 'Get a timestamped transcript on this Mac. No account needed.'
           : config.problem || 'Choose a local speech model before recording.',
         config.ready ? 'Start recording' : 'Choose model',
       ],
@@ -124,7 +140,7 @@
       finished: [
         'Session ended',
         'Microphone off. Export your transcript before starting again.',
-        'New session',
+        transcript.length ? 'Export transcript' : 'New session',
       ],
       discarding: [
         'Discarding session',
@@ -136,7 +152,7 @@
         turn === 0
           ? 'Read a two-turn example. No microphone or model is used.'
           : `Turn ${turn} of 2 · ${turn === 1 ? 'Read the correction to revise the sketch.' : 'The correction is reflected in the sketch.'}`,
-        ['Read first turn', 'Read second turn', 'Replay demo'][turn],
+        ['Try example', 'Show correction', 'Replay example'][turn],
       ],
     };
     const [state, detail, action] = modelBusy
@@ -146,16 +162,16 @@
     $('state').classList.toggle('active', recording);
     if ($('status').textContent !== detail) $('status').textContent = detail;
     $('primaryLabel').textContent = action;
-    $('primaryIcon').setAttribute(
-      'href',
-      demo
-        ? '#play'
-        : recording
-          ? '#stop'
-          : idle && !config.ready
-            ? '#controlsIcon'
-            : '#mic',
+    const startScreen = ['idle', 'loading', 'warming', 'permission'].includes(
+      phase,
     );
+    document.body.dataset.phase = phase;
+    document.body.classList.toggle('start', startScreen);
+    $('workspace').hidden = startScreen;
+    const hasSketch = !$('card').hidden || sketchEnabled;
+    $('workspace').classList.toggle('with-sketch', hasSketch);
+    $('sketchPane').hidden = !hasSketch;
+    $('tools').hidden = startScreen || (phase === 'finished' && !sketchMessage);
     $('primary').disabled =
       modelBusy || !(idle || recording || demo || phase === 'finished');
     const secondary = idle
@@ -166,7 +182,9 @@
           ? 'Cancel'
           : ['recording', 'finishing'].includes(phase)
             ? 'Discard'
-            : '';
+            : phase === 'finished' && transcript.length
+              ? 'New session'
+              : '';
     $('secondary').hidden = !secondary;
     $('secondary').textContent = secondary;
     $('secondary').disabled = modelBusy;
@@ -188,18 +206,14 @@
         ? 'No phrases captured.'
         : recording
           ? 'Listening for a phrase.'
-          : 'A fresh page.';
+          : 'Waiting for speech';
     $('emptyCopy').textContent = demo
       ? 'Read the first turn to see how a spoken idea becomes a working sketch.'
       : phase === 'finished'
         ? 'This session ended without a transcript.'
         : 'When someone finishes a phrase, their words will appear here with a timestamp.';
     const provider = config.provider === 'claude' ? 'Claude' : 'Codex';
-    $('sketchMode').textContent = demo
-      ? 'Example'
-      : sketchEnabled && (recording || phase === 'finishing')
-        ? 'On'
-        : 'Off';
+    $('export').hidden = !demo;
     $('sketchIntro').textContent = sketchEnabled
       ? 'A sketch will appear when there’s a proposal to interpret.'
       : 'A second reading of the conversation, separate from the transcript.';
@@ -561,13 +575,15 @@
     if (phase === 'demo') nextTurn();
     else if (phase === 'idle') config.ready ? begin() : chooseModel();
     else if (phase === 'recording') finish(session);
-    else if (phase === 'finished') confirmDiscard();
+    else if (phase === 'finished')
+      transcript.length ? $('export').click() : confirmDiscard();
   };
   $('secondary').onclick = () => {
     if (phase === 'idle' || phase === 'demo') {
       clearNotebook();
       phase = phase === 'idle' ? 'demo' : 'idle';
-      render();
+      if (phase === 'demo') nextTurn();
+      else render();
     } else if (phase === 'warming' || phase === 'permission')
       discardSession(session);
     else confirmDiscard();
@@ -606,7 +622,8 @@
       session = null;
     }
   });
-  render();
+  if (!studio) nextTurn();
+  else render();
   if (studio)
     loadConfig().then(() => {
       phase = 'idle';

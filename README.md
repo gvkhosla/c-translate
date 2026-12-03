@@ -4,7 +4,7 @@ A Mac app built with **TypeScript, Effect, Electron, and native whisper.cpp**.
 
 **A local transcript on the left. What the room might mean on the right.** Record a product discussion on your Mac; Whisper transcribes it on-device. If everyone opts in, a separate sketch turns a proposal into a small flow and lets the room correct it before moving on. The interpretation never overwrites the transcript.
 
-[**Get the Apple Silicon developer preview**](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.2.0-desktop-preview) · [MIT license](LICENSE) · [Original web prototype](https://github.com/gvkhosla/meeting-sketch/tree/main)
+[**Try the example in your browser**](https://gvkhosla.github.io/meeting-sketch/) · [Download for Apple Silicon](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.2.1-desktop-preview) · [MIT license](LICENSE)
 
 ![Meeting Sketch’s scripted demo. A timestamped cancellation proposal is shown beside a flow and the question “Does access end immediately, or at the end of the paid period?”](artwork/studio.png)
 
@@ -12,7 +12,7 @@ A Mac app built with **TypeScript, Effect, Electron, and native whisper.cpp**.
 
 1. Open **Meeting Sketch** and click **Try demo** for a two-turn example. No model, account, or microphone needed. From a checkout you can also open `desktop/index.html` directly for this scripted preview.
 2. For a real meeting, click **Local model**. Download **Whisper large-v3-turbo Q5** once (~548 MiB, SHA-256 verified), or choose an existing whisper.cpp GGML `.bin`. Get the room’s permission and click **Start recording**. The app warms the model before opening the microphone.
-3. Say: “Canceling the plan should stop the next renewal.” Pause. With sketches enabled, clarify: “They still have access until the paid period ends.” Watch the same sketch change while both original phrases stay in the notebook.
+3. Say: “Canceling the plan should stop the next renewal.” Pause. With sketches enabled, clarify: “They still have access until the paid period ends.” Watch the same sketch change while both original phrases stay in the notebook. Click **Present sketch** before sharing the window to hide the transcript and enlarge the flow. Return to the transcript using the same button or Escape.
 4. **Stop recording** releases the mic, drains accepted audio in order, and makes the transcript available for export. **Discard** cancels the workers and clears the notebook. No meeting archive or autosave.
 
 This is a **macOS 14+ Apple Silicon developer build**, locally ad-hoc signed, **not Apple-notarized**. If your Mac requires notarized downloads, build from source instead. The packaged app includes the native speech engine: no Python, Node, Homebrew, localhost server, or separate Whisper installation is required to run it. Model weights are not bundled.
