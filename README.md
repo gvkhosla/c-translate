@@ -1,55 +1,45 @@
 # Meeting Sketch
 
-A whiteboard for the moment someone asks, **“Wait, what do you mean by that?”**
+A live whiteboard for the moment two people say “cancel” and mean different things. One person opens the board in a meeting. As the room talks, it turns a proposal into a small flow. A spoken correction revises **the same card**, not a transcript or a list of minutes.
 
-Say one messy thing. Get one small diagram. Correct it together while everyone is still in the room. Runs inside your existing ChatGPT or Claude conversation. No API key, bot, or recording.
+**[Try the 20-second scripted preview](https://gvkhosla.github.io/meeting-sketch/)** → click **Try sample discussion**, then **Hear the correction**. The preview never listens or calls a model. You can also open `docs/index.html` directly from a checkout.
 
-## Try it in one minute
+## Run a real meeting
 
-1. Open [the sketch prompt](skills/sketch-this/SKILL.md) and use GitHub’s **Copy raw file** button.
-2. Paste it into a new [ChatGPT](https://chatgpt.com/) or [Claude](https://claude.ai/new) chat. Send it once per meeting.
-3. Type or dictate a sentence from the discussion. If product terms matter, add a line defining them. Share the resulting card, not your whole chat.
-
-**Try saying:** “If you invite someone who’s already in another workspace, they should just be able to switch over.”
-
-**Example card**
-
-> **My read:** An existing user should be able to move into the workspace they were invited to.
->
-> **Sketch:** `Open invite → [accept membership?] → switch workspace`
->
-> **Check:** Does opening the link grant membership, or do they still need to accept?
-
-**Now correct it:** “They still have to accept. What I meant was they shouldn’t need to sign in again.”
-
-> **My read:** A signed-in user accepts the invite without signing in again.
->
-> **Sketch:** `Signed in → open invite → accept → enter invited workspace`
-
-Copy the corrected card into your spec. That’s the whole loop.
-
-## Prefer a reusable command?
-
-Clone the repo, then copy `skills/sketch-this` to the personal skills directory for your client (macOS/Linux):
+Requirements: Python 3.9+, desktop Chrome with microphone permission, and a current **Codex CLI** signed in with ChatGPT (`codex login`), or **Claude Code** signed in with an eligible Claude subscription. No app API key, Python packages, or build step. Provider plan limits apply.
 
 ```sh
 git clone https://github.com/gvkhosla/meeting-sketch.git
-# Claude Code
-mkdir -p ~/.claude/skills && cp -R meeting-sketch/skills/sketch-this ~/.claude/skills/
-# Or Codex CLI
-mkdir -p ~/.agents/skills && cp -R meeting-sketch/skills/sketch-this ~/.agents/skills/
+cd meeting-sketch
+python3 board.py                 # ChatGPT via Codex
+# or: python3 board.py --provider claude
 ```
 
-Start a new client session signed in with your eligible subscription. In Claude Code type `/sketch-this`, or in Codex type `$sketch-this`, followed by your meeting fragment. Reply normally to correct the sketch. Your provider’s plan limits apply.
+1. Open **http://127.0.0.1:8765** in Chrome. Share this window or put it on a room display.
+2. Ask everyone for consent; click **Start listening**. Say: “Canceling a plan should stop the next renewal.” Pause and let the card appear.
+3. Clarify: “They keep workspace access until the end of the paid period.” Watch the same flow change. Use **Copy card** to take the result into your spec.
 
-## Scope and privacy
+No mic? Expand **Type a proposal or correction**. This uses the real model too. Want only the original copy/paste prompt? [Use the chat skill](skills/sketch-this/SKILL.md).
 
-This MVP is a conversational skill, not a transcription app. It sees only what you give it in the chat. The service you use receives that text under its own data settings; use approved tools and get permission before sharing meeting content. Use a fresh chat for each meeting.
+## What the prototype can hear
 
-## Build it with me
+**One laptop microphone, English, in-room first.** On a call it may hear speakers, but it does not capture system audio, remote headphones, or individual Zoom/Meet tracks. Browser speech recognition availability varies by browser, network and OS. Use typed input if unavailable. The board updates after finalized phrases and model inference, not word by word. Check the card before treating it as a decision.
 
-Inspired by Michael Lailey’s idea of rewording and visualizing technical product discussions **during** the meeting. The first experiment: can a tiny sketch reveal that two people meant different things by the same word?
+## Data and controls
 
-Pull requests welcome. The most useful contribution is a [new issue](https://github.com/gvkhosla/meeting-sketch/issues/new) with a fictional or anonymized exchange: what was said, what got drawn, and what the room corrected. Please leave real customer and meeting details out. Let’s find out what deserves a button before we build a meeting app around it.
+Browser speech recognition may send audio to the browser vendor. The local bridge sends batched phrases and the previous card to the selected CLI/model. Only use meeting material approved for both services. The app creates no meeting archive, has no analytics, and does not record audio itself. Provider data policies still apply. The bridge binds only to loopback; **do not expose it on a network**. Share your screen rather than forwarding the local port.
 
-[MIT licensed](LICENSE).
+**Stop listening** stops capture; already queued phrases can finish. **Clear board** also forgets the visible card and pending text, and discards late results; it cannot retract requests already sent. Ctrl-C stops the server. If a CLI fails, check sign-in and plan limits in its terminal, then use **Retry last update**.
+
+## Build from here
+
+Inspired by Michael Lailey’s idea of visualizing technical product conversations *during* the meeting. The question for our first pilot: **does someone correct a consequential misunderstanding before the team moves on, without being prompted to ask for a diagram?**
+
+- **First meeting:** use one real workflow discussion with consent. Note time to first useful sketch, unsolicited corrections, disruptive redraws, and anything the model incorrectly presents as settled. No need to save the transcript.
+- **Next change:** use that evidence. If remote voices are missing, add explicit tab/system audio. If sketches are noisy or late, tune batching before adding more UI. If the language is off, try a short team glossary.
+- **Small code map:** `docs/app.js` handles capture, batching, and card revisions. `board.py` serves the UI and calls the CLI. `docs/` doubles as a static, scripted preview. No framework or database.
+- **Contribute:** [open an issue](https://github.com/gvkhosla/meeting-sketch/issues/new) with a fictional or anonymized exchange and the sketch you expected. Run `python3 -m unittest -v` before changes land.
+
+Tested with a real Codex subscription and typed corrections. Claude adapter provided; a successful subscription-backed Claude run and a two-person microphone pilot still need confirmation.
+
+[MIT license](LICENSE).
