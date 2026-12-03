@@ -1,5 +1,5 @@
-import { Effect } from 'effect';
-import type { StudioConfig } from '../bridge.js';
+import { Chunk, Effect } from 'effect';
+import { canExport, stamp, type Notebook } from './notebook.js';
 import type { Card } from '../domain.js';
 type Button =
   | 'primary'
@@ -20,24 +20,7 @@ export const $ = <K extends string>(id: K) => {
   if (!el) throw Error('Missing UI element: ' + id);
   return el as NodeFor<K>;
 };
-export type Phase =
-  | 'idle'
-  | 'demo'
-  | 'warming'
-  | 'permission'
-  | 'recording'
-  | 'finishing'
-  | 'discarding'
-  | 'finished'
-  | 'loading';
-
-export function notice(message = '') {
-  $('notice').textContent = message;
-  $('notice').hidden = !message;
-}
-let presenting = false;
-function present(on: boolean) {
-  presenting = on && !$('card').hidden;
+function present(presenting: boolean) {
   document.body.classList.toggle('presenting', presenting);
   $('transcriptPane').hidden = presenting;
   $('present').textContent = presenting
@@ -45,11 +28,7 @@ function present(on: boolean) {
     : 'Present sketch';
   $('present').setAttribute('aria-pressed', String(presenting));
 }
-$('present').onclick = () => present(!presenting);
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && presenting && !$('dialog').open) present(false);
-});
-export function draw(card: Card | null) {
+function draw(card: Card | null) {
   $('card').hidden = !card;
   $('sketchEmpty').hidden = Boolean(card);
   $('reading').textContent = card?.read || '';
@@ -63,33 +42,61 @@ export function draw(card: Card | null) {
   $('check').textContent = card?.check || '';
   $('question').hidden = !card?.check;
   $('present').hidden = !card;
-  if (!card) present(false);
 }
 
-interface ViewState {
-  phase: Phase;
-  config: StudioConfig;
-  studio: boolean;
-  turn: number;
-  count: number;
-  modelBusy: boolean;
-  exporting: boolean;
-  sketchEnabled: boolean;
-  sketchBusy: boolean;
-  sketchMessage: string;
+function renderLines(lines: Notebook['lines'], previous?: Notebook['lines']) {
+  const log = $('lines');
+  const follow = log.scrollHeight - log.clientHeight - log.scrollTop < 50;
+  const appended =
+    previous?.length &&
+    lines.length >= previous.length &&
+    Chunk.unsafeHead(lines) === Chunk.unsafeHead(previous);
+  if (!appended) log.replaceChildren();
+  for (const { start, text } of Chunk.drop(
+    lines,
+    appended ? previous.length : 0,
+  )) {
+    const row = document.createElement('p'),
+      time = document.createElement('time'),
+      words = document.createElement('span');
+    row.className = 'phrase';
+    time.dateTime = `PT${Math.max(start, 0)}S`;
+    time.textContent = stamp(start);
+    words.textContent = text;
+    row.append(time, words);
+    log.append(row);
+  }
+  $('empty').hidden = !!lines.length;
+  log.hidden = !lines.length;
+  if (follow) log.scrollTop = log.scrollHeight;
 }
-export function renderView({
-  phase,
-  config,
-  studio,
-  turn,
-  count,
-  modelBusy,
-  exporting,
-  sketchEnabled,
-  sketchBusy,
-  sketchMessage,
-}: ViewState) {
+
+// Keep the previous projection only to append new log rows without losing scroll or selection.
+export function notebookView() {
+  let previous: Notebook | undefined;
+  return (n: Notebook) => {
+    if (previous?.lines !== n.lines) renderLines(n.lines, previous?.lines);
+    if (previous?.card !== n.card) draw(n.card);
+    if (previous?.presenting !== n.presenting) present(n.presenting);
+    if (previous?.notice !== n.notice) {
+      $('notice').textContent = n.notice;
+      $('notice').hidden = !n.notice;
+    }
+    renderControls(n);
+    previous = n;
+  };
+}
+function renderControls(n: Notebook) {
+  const {
+    lifecycle: { phase },
+    config,
+    desktop: studio,
+    modelBusy,
+    sketchMessage,
+  } = n;
+  const sketchEnabled = n.consentFrom !== null,
+    count = n.lines.length,
+    turn = phase === 'demo' ? count : 0;
   const demo = phase === 'demo',
     recording = phase === 'recording',
     idle = phase === 'idle';
@@ -145,7 +152,8 @@ export function renderView({
     : labels[phase];
   $('state').textContent = state;
   $('state').classList.toggle('active', recording);
-  if ($('status').textContent !== detail) $('status').textContent = detail;
+  const status = n.exported ? 'Transcript exported as plain text.' : detail;
+  if ($('status').textContent !== status) $('status').textContent = status;
   $('primaryLabel').textContent = action;
   const startScreen = ['idle', 'loading', 'warming', 'permission'].includes(
     phase,
@@ -153,7 +161,7 @@ export function renderView({
   document.body.dataset.phase = phase;
   document.body.classList.toggle('start', startScreen);
   $('workspace').hidden = startScreen;
-  const hasSketch = !$('card').hidden || sketchEnabled;
+  const hasSketch = !!n.card || sketchEnabled;
   $('workspace').classList.toggle('with-sketch', hasSketch);
   $('sketchPane').hidden = !hasSketch;
   $('tools').hidden = startScreen || (phase === 'finished' && !sketchMessage);
@@ -183,7 +191,7 @@ export function renderView({
     ? 'Scripted workspace'
     : 'On-device transcription';
   $('count').textContent = `${count} ${count === 1 ? 'phrase' : 'phrases'}`;
-  $('export').disabled = exporting || !count || !(phase === 'finished' || demo);
+  $('export').disabled = !canExport(n);
   $('emptyTitle').textContent =
     phase === 'finished'
       ? 'No phrases captured.'
@@ -209,7 +217,7 @@ export function renderView({
           ? `New transcript text goes to ${provider}. Audio stays on this device.`
           : `Optional · ${provider}. New text is shared only if everyone agrees.`);
   $('toggle').hidden = !recording || !config.provider;
-  $('toggle').disabled = sketchBusy;
+  $('toggle').disabled = n.sketchRequest !== null;
   $('toggle').textContent = sketchEnabled
     ? 'Turn sketches off'
     : 'Enable sketches';
