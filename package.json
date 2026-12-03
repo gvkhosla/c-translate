@@ -10,14 +10,15 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "native": "node scripts/native.mjs",
-    "build": "node scripts/build.mjs",
-    "build:demo": "node scripts/renderer.mjs",
+    "native": "tsx scripts/native.ts",
+    "build": "npm run build:demo && tsx scripts/build.ts",
+    "build:demo": "tsx scripts/renderer.ts",
     "start": "npm run build && electron .",
     "check": "tsc --noEmit",
     "smoke:native": "tsx scripts/check-native.ts",
-    "test": "tsx --test src/*.test.ts",
-    "package": "npm run native && npm run build && node scripts/package.mjs"
+    "test": "tsx --test src/*.test.ts scripts/*.test.ts",
+    "package": "npm run native && npm run build && tsx scripts/package.ts",
+    "qa:mac": "tsx scripts/qa-mac.ts"
   },
   "dependencies": {
     "@effect/platform": "0.97.4",
