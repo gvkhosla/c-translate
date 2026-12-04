@@ -4,7 +4,7 @@ A Mac app built with **TypeScript, Effect, Electron, and native whisper.cpp**.
 
 **Catch two meanings of the same word before the meeting moves on.** With everyone’s permission, the live board shows a short reading in the room’s product language. If a term could change the outcome, the board puts the two possibilities side by side and asks a distinguishing question. A spoken clarification revises the board; a facilitator can also record the room’s own wording locally without changing the transcript or sending that note to a provider.
 
-[**Try the example in your browser**](https://gvkhosla.github.io/meeting-sketch/) · [Download for Apple Silicon](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.5.0-desktop-preview) · [MIT license](LICENSE)
+[**Try the example in your browser**](https://gvkhosla.github.io/c-translate/) · [Download for Apple Silicon](https://github.com/gvkhosla/c-translate/releases/tag/v0.5.0-desktop-preview) · [MIT license](LICENSE)
 
 ![The c-translate board shows the latest interpretation alongside the room’s recorded answer and the original transcript.](artwork/studio.png)
 
@@ -25,15 +25,15 @@ This is a **macOS 14+ Apple Silicon developer build**, locally ad-hoc signed, **
 
 ## Build with us
 
-Inspired by Michael Lailey’s idea of visualizing technical discussions *during* the meeting. For a first pilot, bring a real workflow disagreement: **does someone correct the sketch before anyone realizes they need to ask “what do you mean?”** Report an anonymized or fictional example in [Issues](https://github.com/gvkhosla/meeting-sketch/issues/new), not a private transcript.
+Inspired by Michael Lailey’s idea of visualizing technical discussions *during* the meeting. For a first pilot, bring a real workflow disagreement: **does someone correct the sketch before anyone realizes they need to ask “what do you mean?”** Report an anonymized or fictional example in [Issues](https://github.com/gvkhosla/c-translate/issues/new), not a private transcript.
 
 ### Development (Mac)
 
 Use Node 22.12+ (tested with 24), npm, CMake 3.24+, and the Apple command-line build tools. First install/build needs internet for dependencies and SHA-256-pinned source archives for the binding and engine.
 
 ```sh
-git clone https://github.com/gvkhosla/meeting-sketch.git
-cd meeting-sketch
+git clone https://github.com/gvkhosla/c-translate.git
+cd c-translate
 npm ci
 npm run native     # source-builds the macOS 14 arm64 addon with embedded Metal kernels
 npm start          # bundles the TypeScript worker, main/preload and renderer; launches Electron
