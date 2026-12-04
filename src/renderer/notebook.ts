@@ -68,7 +68,7 @@ export interface Notebook {
   readonly desktop: boolean;
   readonly lines: Chunk.Chunk<Phrase>;
   readonly card: Card | null;
-  readonly roomNote: { readonly subject: string; readonly wording: string } | null;
+  readonly followUp: { readonly card: Card; readonly answer: string | null } | null;
   readonly presenting: boolean;
   readonly notice: string;
   readonly modelBusy: boolean;
@@ -87,7 +87,7 @@ const emptyConfig: StudioConfig = {
 const emptyPages = {
   lines: Chunk.empty<Phrase>(),
   card: null,
-  roomNote: null,
+  followUp: null,
   presenting: false,
   notice: '',
   exported: false,
@@ -466,7 +466,7 @@ export const makeNotebook = (ports: NotebookPorts) =>
           yield* ports.ask(
             'Session notebook',
             'Discard this session?',
-            'This clears the transcript and sketch. To keep them, cancel and export the transcript first.',
+            'This clears the transcript, sketch and room’s wording. To keep the transcript, cancel and export it first.',
             'Discard session',
             true,
           )
@@ -540,13 +540,29 @@ export const makeNotebook = (ports: NotebookPorts) =>
       toggleSketch,
       exportTranscript,
       shutdown,
-      // Deliberately local: a human annotation is neither a spoken phrase nor provider context.
+      // Follow-ups stay in the renderer; they are neither transcript nor provider context.
+      pinQuestion: (expected: Card) => change((n) =>
+        !n.presenting && !n.followUp && n.card === expected && expected.check
+          ? { ...n, followUp: { card: expected, answer: null } }
+          : n,
+      ),
       recordWording: (expected: Card, input: string) => change((n) => {
-        const wording = input.trim();
-        if (n.card !== expected || !wording || n.presenting) return n;
-        return { ...n, roomNote: { subject: expected.read, wording } };
+        const answer = input.trim();
+        if (
+          n.presenting ||
+          n.followUp?.answer ||
+          (n.followUp?.card ?? n.card) !== expected ||
+          !answer ||
+          answer.length > 220
+        )
+          return n;
+        return { ...n, followUp: { card: expected, answer } };
       }),
-      clearWording: change(n => n.roomNote ? { ...n, roomNote: null } : n),
+      removeFollowUp: (expected: Notebook['followUp']) => change((n) =>
+        !n.presenting && expected && n.followUp === expected
+          ? { ...n, followUp: null }
+          : n,
+      ),
       togglePresent: change((n) =>
         n.card ? { ...n, presenting: !n.presenting } : n,
       ),

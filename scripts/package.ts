@@ -31,8 +31,8 @@ runMain(
     yield* fs.writeFileString(
       join(stage, 'package.json'),
       JSON.stringify({
-        name: 'meeting-sketch',
-        productName: 'Meeting Sketch',
+        name: 'c-translate',
+        productName: 'c-translate',
         version,
         main: 'build/main.cjs',
         license: 'MIT',
@@ -42,7 +42,7 @@ runMain(
       packager({
         dir: stage,
         out: resolve('release'),
-        name: 'Meeting Sketch',
+        name: 'c-translate',
         icon: resolve('artwork/icon.icns'),
         osxSign: {
           identity: '-',

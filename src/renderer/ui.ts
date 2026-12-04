@@ -21,7 +21,7 @@ const saveDemo = (text: string) =>
       );
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'meeting-sketch-demo.txt';
+      a.download = 'c-translate-demo.txt';
       a.click();
       yield* Effect.sleep('100 millis');
       return true;
@@ -69,44 +69,96 @@ Effect.runFork(
       }
       const project = notebookView();
       const wording = $('roomWording') as HTMLInputElement;
-      let shown: Card | null = null;
+      let shown: Notebook | undefined;
+      let target: Card | null = null;
       let draftFor: Card | null = null;
       wording.oninput = () => {
+        wording.setCustomValidity('');
         if (!draftFor || !wording.value)
-          draftFor = wording.value ? shown : null;
+          draftFor = wording.value ? target : null;
+      };
+      $('pinQuestion').onclick = () => {
+        if (shown?.card) run(notebook.pinQuestion(shown.card));
       };
       $('roomClarifier').onsubmit = (e) => {
         e.preventDefault();
-        const card = draftFor ?? shown;
-        if (!card || !wording.value.trim()) return;
+        const card = draftFor ?? target;
+        if (!card) return;
+        if (!wording.value.trim()) {
+          wording.setCustomValidity('Enter the room’s wording.');
+          wording.reportValidity();
+          return;
+        }
         run(
           Effect.gen(function* () {
             if (yield* notebook.recordWording(card, wording.value)) {
               wording.value = '';
               draftFor = null;
             } else {
-              draftFor = shown;
+              draftFor = target;
               yield* notebook.report(
-                'The reading changed. Review it before recording this wording.',
+                'The reading changed. Check the question before submitting again.',
               );
             }
           }),
         );
       };
-      $('clearRoomNote').onclick = () => run(notebook.clearWording);
+      $('removeFollowUp').onclick = () => {
+        if (shown?.followUp) run(notebook.removeFollowUp(shown.followUp));
+      };
       const render = (n: Notebook) => {
+        const active = document.activeElement;
         project(n);
-        shown = n.card;
-        if (!shown) {
+        const { followUp, presenting } = n;
+        const editable = !presenting &&
+          ['demo', 'recording', 'finishing', 'finished'].includes(n.lifecycle.phase);
+        const pin = $('pinQuestion');
+        const remove = $('removeFollowUp');
+        const title = $('followUpTitle');
+        const previous = shown;
+        const previouslyAsked = Boolean(target?.check);
+        target = followUp?.card ?? n.card;
+        const needsAnswer = Boolean(target?.check);
+        const replayed = n.lifecycle.phase === 'demo' &&
+          (previous?.lines.length ?? 0) > n.lines.length;
+        if (!target || (!followUp && previous?.followUp) || replayed) {
           wording.value = '';
+          wording.setCustomValidity('');
           draftFor = null;
         }
-        $('roomClarifier').hidden = !shown || n.presenting;
-        $('roomNote').hidden = !n.roomNote;
-        $('clearRoomNote').hidden = n.presenting;
-        $('roomNoteText').textContent = n.roomNote
-          ? `${n.roomNote.wording} (About: ${n.roomNote.subject})`
-          : '';
+        pin.hidden = !editable || !n.card?.check || !!followUp;
+        $('question').hidden = !n.card?.check || followUp?.card === n.card;
+        $('followUp').hidden = !followUp;
+        remove.hidden = !editable;
+        if (previous?.followUp !== followUp) {
+          title.textContent = followUp?.answer
+            ? followUp.card.check ? 'Room’s answer' : 'Room’s wording'
+            : 'Pinned question';
+          remove.textContent = followUp?.answer ? 'Remove note' : 'Unpin question';
+          $('followUpSubject').textContent = followUp?.card.check || followUp?.card.read || '';
+          $('followUpAnswer').textContent = followUp?.answer || '';
+          $('followUpAnswer').hidden = !followUp?.answer;
+        }
+        const form = $('roomClarifier');
+        form.hidden = !target || !editable || !!followUp?.answer;
+        const subjectId = followUp ? 'followUpSubject' : needsAnswer ? 'check' : 'reading';
+        wording.setAttribute('aria-describedby', subjectId + ' wordingPrivacy');
+        if (previouslyAsked !== needsAnswer) {
+          $('wordingLabel').textContent = needsAnswer
+            ? 'Answer in the room’s own words'
+            : 'Add the room’s own wording';
+          $('saveWording').textContent = needsAnswer ? 'Record answer' : 'Record wording';
+        }
+        shown = n;
+        if (editable && followUp && previous?.followUp !== followUp) {
+          (followUp.answer ? title : wording).focus();
+        } else if (active?.closest('.follow-up, #pinQuestion') && active.closest('[hidden]')) {
+          const next = !pin.hidden ? pin
+            : !form.hidden ? wording
+            : !$('present').hidden ? $('present')
+            : $('primary');
+          next.focus();
+        }
       };
       $('primary').onclick = () => run(notebook.primary);
       $('secondary').onclick = () => run(notebook.secondary);
@@ -115,7 +167,7 @@ Effect.runFork(
       $('toggle').onclick = () => run(notebook.toggleSketch);
       $('present').onclick = () => run(notebook.togglePresent);
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !$('dialog').open)
+        if (e.key === 'Escape' && shown?.presenting && !$('dialog').open)
           run(notebook.leavePresentation);
       });
       window.addEventListener('pagehide', () => run(notebook.shutdown));

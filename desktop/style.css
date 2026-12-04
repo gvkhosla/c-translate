@@ -121,7 +121,9 @@ button:not(:disabled):hover {
   border-color: #9aa39c;
 }
 button:disabled {
-  opacity: 0.58;
+  background: var(--desk);
+  color: var(--muted);
+  border-color: var(--rule);
   cursor: default;
 }
 button:focus-visible,
@@ -237,6 +239,13 @@ button.primary.danger {
   border-radius: 1px;
 }
 .plate {
+  --plate-grid: #6c7774;
+  --plate-register: #797e73;
+  --contour-shadow: #405455;
+  --contour-cool: #8bc5c8;
+  --contour-crest: #e2d5a8;
+  --contour-warm: #f2a276;
+  --contour-edge: #ad6852;
   justify-self: end;
   width: min(100%, 410px);
 }
@@ -249,7 +258,7 @@ button.primary.danger {
   display: flex;
   justify-content: space-between;
   color: #a6aea5;
-  font-size: 10px;
+  font-size: 12px;
   padding: 4px 5px 0;
 }
 .start .transport {
@@ -382,7 +391,7 @@ button.primary.danger {
   padding: 9px 0;
   border-block: 1px solid var(--rule);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 #lines {
   max-height: 59vh;
@@ -524,9 +533,11 @@ button.primary.danger {
   line-height: 1.4;
   letter-spacing: -0.025em;
 }
+#pinQuestion {
+  margin-top: 12px;
+}
 #grounding,
-#roomNote,
-#roomClarifier {
+.follow-up:has(#followUp:not([hidden]), #roomClarifier:not([hidden])) {
   border-top: 1px solid #b8b9ac;
   margin-top: 18px;
   padding-top: 12px;
@@ -556,10 +567,23 @@ button.primary.danger {
 }
 .note-head {
   justify-content: space-between;
+  flex-wrap: wrap;
 }
-#roomNoteText {
+#followUpTitle {
+  font-size: 16px;
+  font-weight: 650;
+}
+#followUpSubject {
   margin-top: 5px;
-  font-weight: 530;
+  overflow-wrap: anywhere;
+}
+#followUpAnswer {
+  margin-top: 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#followUp:not([hidden]) + #roomClarifier {
+  margin-top: 14px;
 }
 #roomClarifier label {
   display: block;
@@ -586,7 +610,7 @@ button.primary.danger {
 .sheet button:not(:disabled):hover {
   background: #d3d7c8;
 }
-.sheet :is(button,input):focus-visible {
+.sheet :is(button, input, #followUpTitle):focus-visible {
   outline: 3px solid #276581;
   outline-offset: 2px;
 }
@@ -727,9 +751,6 @@ dialog .primary:not(:disabled):hover {
   }
   .location {
     display: none;
-  }
-  #environment {
-    font-size: 11px;
   }
   .topbar:has(#settings:not([hidden])) #environment {
     display: none;

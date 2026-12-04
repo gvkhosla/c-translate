@@ -115,12 +115,40 @@ test('human wording stays attributed to the reading, not the transcript or a lat
     assert.equal(yield* n.recordWording(first, '   '), false);
     assert.equal(yield* n.recordWording(first, '  Keep paid access.  '), true);
     yield* n.primary;
-    assert.deepEqual((yield* n.read).roomNote, { subject: first.read, wording: 'Keep paid access.' });
+    assert.deepEqual((yield* n.read).followUp, { card: first, answer: 'Keep paid access.' });
     assert.equal(yield* n.recordWording(first, 'stale form'), false);
     yield* n.exportTranscript;
     assert(!saves[0].includes('Keep paid access.'));
     yield* n.primary;
-    assert.equal((yield* n.read).roomNote, null);
+    assert.equal((yield* n.read).followUp, null);
+  })));
+
+test('an open question survives a new reading until the room records its answer', () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const { notebook, saves } = fixture({ desktop: false });
+    const n = yield* notebook;
+    const first = (yield* n.read).card!;
+    assert.equal(yield* n.pinQuestion(first), true);
+    assert.equal(yield* n.pinQuestion(first), false);
+    yield* n.primary;
+    const current = (yield* n.read).card!;
+    assert.notEqual(current, first);
+    assert.deepEqual((yield* n.read).followUp, { card: first, answer: null });
+    assert.equal(yield* n.recordWording(current, 'Wrong question'), false);
+    yield* n.togglePresent;
+    assert.equal(yield* n.recordWording(first, 'Not while presenting'), false);
+    yield* n.leavePresentation;
+    assert.equal(yield* n.recordWording(first, 'Paid access ends on June 30.'), true);
+    assert.deepEqual((yield* n.read).followUp, {
+      card: first,
+      answer: 'Paid access ends on June 30.',
+    });
+    assert.equal(yield* n.recordWording(first, 'No silent overwrite'), false);
+    yield* n.exportTranscript;
+    assert.doesNotMatch(saves[0], /June 30/);
+    yield* n.primary;
+    assert.equal((yield* n.read).followUp, null);
+    assert.equal(yield* n.pinQuestion(first), false);
   })));
 
 test('separate consent gates segments by mic time and cards by the live opt-in; stop retains, discard clears', () =>

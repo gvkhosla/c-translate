@@ -51,9 +51,7 @@ function draw(card: Card | null) {
       return li;
     }),
   );
-  const question = card?.check || '';
-  $('check').textContent = question;
-  $('question').hidden = !question;
+  $('check').textContent = card?.check || '';
   $('present').hidden = !card;
 }
 
@@ -232,7 +230,7 @@ function renderControls(n: Notebook) {
   $('secondary').disabled = modelBusy;
   $('settings').hidden = !studio;
   $('settings').disabled = modelBusy || !(idle || phase === 'finished');
-  $('modelLabel').textContent = modelBusy ? 'Model setup…' : 'Local model';
+  $('modelLabel').textContent = modelBusy ? 'Model setup…' : 'Configure model';
   $('settings').title = config.model
     ? `Current model: ${config.model}`
     : 'Configure a local speech model';
@@ -274,7 +272,7 @@ function renderControls(n: Notebook) {
     !n.card || !(demo || (recording && sketchEnabled));
   $('clarificationHint').textContent = demo
     ? turn === 1
-      ? 'Show the correction to see how a spoken clarification revises this sketch.'
+      ? 'Pin the question, then show the correction to see what changes.'
       : 'The second phrase revised the sketch. Both original phrases stay in the transcript.'
     : 'Clarify aloud. After a pause, your next phrase can revise this sketch; the original words stay in the transcript.';
   $('toggle').hidden = !recording || !config.provider;
@@ -311,6 +309,7 @@ export function ask(
     const respond = (accepted: boolean) => resume(Effect.succeed(accepted));
     answerDialog = respond;
     dialog.showModal();
+    $('cancel').focus();
     return Effect.sync(() => {
       if (answerDialog === respond) {
         answerDialog = undefined;

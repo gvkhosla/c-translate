@@ -1,18 +1,18 @@
-# Meeting Sketch · desktop preview
+# c-translate · desktop preview
 
 A Mac app built with **TypeScript, Effect, Electron, and native whisper.cpp**.
 
 **Catch two meanings of the same word before the meeting moves on.** With everyone’s permission, the live board shows a short reading in the room’s product language. If a term could change the outcome, the board puts the two possibilities side by side and asks a distinguishing question. A spoken clarification revises the board; a facilitator can also record the room’s own wording locally without changing the transcript or sending that note to a provider.
 
-[**Try the example in your browser**](https://gvkhosla.github.io/meeting-sketch/) · [Download for Apple Silicon](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.4.0-desktop-preview) · [MIT license](LICENSE)
+[**Try the example in your browser**](https://gvkhosla.github.io/meeting-sketch/) · [Download for Apple Silicon](https://github.com/gvkhosla/meeting-sketch/releases/tag/v0.5.0-desktop-preview) · [MIT license](LICENSE)
 
-![The live board asks whether canceling a plan ends access immediately or keeps access through the paid period.](artwork/studio.png)
+![The c-translate board shows the latest interpretation alongside the room’s recorded answer and the original transcript.](artwork/studio.png)
 
 ## Try it
 
-1. Open **Meeting Sketch** and click **Try demo** for a two-turn example. No model, account, or microphone needed. From a checkout, run `npm ci && npm run build:demo` and open `build/desktop/index.html` for the same offline preview.
-2. For a real meeting, click **Local model**. Download **Whisper large-v3-turbo Q5** once (~548 MiB, SHA-256 verified), or choose an existing whisper.cpp GGML `.bin`. Get the room’s permission and click **Start recording**. The app warms the model before opening the microphone.
-3. Say: “Canceling the plan should stop the next renewal.” Pause. With sketches enabled, clarify: “They still have access until the paid period ends.” Watch the same sketch change while both original phrases stay in the notebook. Click **Present sketch** before sharing the window to hide the transcript and enlarge the flow. Return to the transcript using the same button or Escape.
+1. Open **c-translate** and click **Try demo** for a two-turn example. No model, account, or microphone needed. From a checkout, run `npm ci && npm run build:demo` and open `build/desktop/index.html` for the same offline preview.
+2. For a real meeting, click **Configure model**. Download **Whisper large-v3-turbo Q5** once (~548 MiB, SHA-256 verified), or choose an existing whisper.cpp GGML `.bin`. Get the room’s permission and click **Start recording**. The app warms the model before opening the microphone.
+3. With sketches enabled, say: “Canceling the plan should stop the next renewal.” Pause. **Pin question** keeps the question about when access ends visible. Say: “They still have access until the paid period ends.” The sketch can revise its interpretation, but only **Record answer** closes the pinned question. The answer stays in this session and isn’t sent to the provider or included in the exported transcript. **Present sketch** hides the transcript and editor; press Escape to return.
 4. **Stop recording** releases the mic, drains accepted audio in order, and makes the transcript available for export. **Discard** cancels the workers and clears the notebook. No meeting archive or autosave.
 
 This is a **macOS 14+ Apple Silicon developer build**, locally ad-hoc signed, **not Apple-notarized**. If your Mac requires notarized downloads, build from source instead. The packaged app includes the native speech engine: no Python, Node, Homebrew, localhost server, or separate Whisper installation is required to run it. Model weights are not bundled.
@@ -45,7 +45,7 @@ Optional: set `MEETING_MODEL=/path/to/ggml-model.bin` or `MEETING_SKETCH_PROVIDE
 npm run check      # TypeScript
 npm test           # deterministic stop/discard, backlog, cancellation and consent tests
 npm run build && npm run smoke:native -- /path/to/ggml-model.bin  # JFK twice in one worker
-npm run package    # creates release/Meeting Sketch-darwin-arm64/Meeting Sketch.app
+npm run package    # creates release/c-translate-darwin-arm64/c-translate.app
 ```
 
 **Why Effect:** local decoding and optional sketching have different lifetimes. `src/session.ts` uses Effect queues and interruptible fibers, with bounded backlogs. Stop drains local work without waiting for cloud inference; discard suppresses late replies. Disabling sketches drops queued cloud text and forgets the previous provider-side card context for subsequent requests. Tests inject slow and failing decoders/providers so these guarantees don’t depend on timing.

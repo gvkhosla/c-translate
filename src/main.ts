@@ -19,7 +19,10 @@ import { defaultModel, downloadModel } from './model.js';
 import { findProvider } from './installation.js';
 import type { StudioBridge } from './bridge.js';
 
-app.setName('Meeting Sketch');
+app.setName('c-translate');
+// A display rename must not strand an installed model or a saved model path.
+if (!app.commandLine.hasSwitch('user-data-dir'))
+  app.setPath('userData', join(app.getPath('appData'), 'Meeting Sketch'));
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'studio',
@@ -145,7 +148,7 @@ function handle<K extends Command, E>(
 const launch = Effect.gen(function* () {
   const host = yield* Studio;
   const w = new BrowserWindow({
-    title: 'Meeting Sketch',
+    title: 'c-translate',
     width: 1240,
     height: 860,
     minWidth: 720,
@@ -250,7 +253,7 @@ const bootstrap = Effect.gen(function* () {
   });
 });
 runtime.runPromise(bootstrap).catch((e) => {
-  dialog.showErrorBox('Meeting Sketch', e.message);
+  dialog.showErrorBox('c-translate', e.message);
   app.quit();
 });
 app.on('window-all-closed', () => app.quit());

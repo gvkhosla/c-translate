@@ -10,7 +10,7 @@ runMain(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const app = resolve(
-      `release/Meeting Sketch-darwin-${process.arch}/Meeting Sketch.app`,
+      `release/c-translate-darwin-${process.arch}/c-translate.app`,
     );
     const model = resolve(
       process.env.MEETING_MODEL || 'models/ggml-large-v3-turbo-q5_0.bin',
@@ -51,7 +51,7 @@ runMain(
     yield* Effect.addFinalizer(() => ab('close').pipe(Effect.ignoreLogged));
     const electron = yield* Effect.acquireRelease(
       Command.make(
-        join(app, 'Contents/MacOS/Meeting Sketch'),
+        join(app, 'Contents/MacOS/c-translate'),
         '--remote-debugging-port=0',
         '--use-fake-device-for-media-stream',
         `--user-data-dir=${join(tmp, 'profile')}`,
@@ -107,6 +107,12 @@ runMain(
     yield* ab('wait', '--text', 'Try demo', '--timeout', '20000');
     yield* ab('click', '#secondary');
     yield* ab('wait', '--text', 'Stop renewal but keep paid access');
+    yield* ab('click', '#pinQuestion');
+    yield* ab('eval', 'if (document.activeElement?.id !== "roomWording") throw Error("Pin did not focus the answer field")');
+    yield* ab('click', '#primary');
+    yield* ab('wait', '--text', 'Access continues through the paid period');
+    yield* ab('wait', '#followUp:not([hidden])');
+    yield* ab('eval', 'if (!document.querySelector("#followUpSubject").textContent.startsWith("Does access end immediately")) throw Error("Pinned question was replaced")');
     yield* ab('fill', '#roomWording', 'Billing stops renewal; Support keeps the account open.');
     yield* ab('click', '#roomClarifier button[type="submit"]');
     yield* ab('wait', '--text', 'Billing stops renewal; Support keeps the account open.');
@@ -117,9 +123,7 @@ runMain(
       'eval',
       'if(!document.querySelector("#transcriptPane").hidden)throw Error("Transcript visible in presentation mode")',
     );
-    yield* ab('eval', 'if(!document.querySelector("#roomClarifier").hidden || document.querySelector("#roomNote").hidden) throw Error("Presentation leaked the editor or lost room wording")');
-    yield* ab('click', '#primary');
-    yield* ab('wait', '--text', 'Access continues through the paid period');
+    yield* ab('eval', 'if(!document.querySelector("#roomClarifier").hidden || document.querySelector("#followUp").hidden) throw Error("Presentation leaked the editor or lost room wording")');
     yield* ab('click', '#present');
     yield* ab('click', '#secondary');
 
@@ -153,6 +157,8 @@ runMain(
       ),
     );
     yield* ab('click', '#primary');
+    yield* ab('wait', '#dialog[open]');
+    yield* ab('eval', 'if (document.activeElement?.id !== "cancel" || document.querySelector("#dialogTitle").textContent !== "Start recording?") throw Error("Consent dialog lost its title or cancel focus")');
     yield* ab('click', '#agree');
     yield* ab(
       'wait',

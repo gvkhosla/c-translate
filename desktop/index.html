@@ -7,7 +7,7 @@
       content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Meeting Sketch</title>
+    <title>c-translate</title>
     <link rel="stylesheet" href="./style.css" />
     <script defer src="./app.js"></script>
   </head>
@@ -19,12 +19,12 @@
             fill="currentColor"
             d="M4 20 15 8l6 1-12 14zm7 3L22 11l6 1-12 14z"
           /></svg
-        >Meeting Sketch
+        >c-translate
       </h1>
       <span class="location">Session notebook</span>
       <span id="environment"></span>
-      <button id="settings" hidden>
-        <span id="modelLabel">Local model</span>
+      <button id="settings" aria-labelledby="modelLabel" hidden>
+        <span id="modelLabel">Configure model</span>
       </button>
     </header>
     <main>
@@ -57,18 +57,18 @@
                 height="17"
                 patternUnits="userSpaceOnUse"
               >
-                <circle cx="1" cy="1" r=".8" fill="#6c7774" opacity=".55" />
+                <circle cx="1" cy="1" r=".8" fill="var(--plate-grid)" opacity=".55" />
               </pattern>
               <linearGradient id="contour">
-                <stop stop-color="#405455" />
-                <stop offset=".26" stop-color="#8bc5c8" />
-                <stop offset=".53" stop-color="#e2d5a8" />
-                <stop offset=".72" stop-color="#f2a276" />
-                <stop offset="1" stop-color="#ad6852" />
+                <stop stop-color="var(--contour-shadow)" />
+                <stop offset=".26" stop-color="var(--contour-cool)" />
+                <stop offset=".53" stop-color="var(--contour-crest)" />
+                <stop offset=".72" stop-color="var(--contour-warm)" />
+                <stop offset="1" stop-color="var(--contour-edge)" />
               </linearGradient>
             </defs>
             <path fill="url(#pins)" d="M0 0h640v260H0z" />
-            <g stroke="#797e73" stroke-width=".8">
+            <g stroke="var(--plate-register)" stroke-width=".8">
               <path
                 d="M8 16h16m-8-8v16m600-8h16m-8-8v16M8 244h16m-8-8v16m600-8h16m-8-8v16"
               />
@@ -92,8 +92,8 @@
           <span class="index">02 / Interpret</span>
           <h3>Working sketch</h3>
           <p>
-            With separate consent, see what a proposal could mean. A spoken
-            clarification can revise the sketch without changing the transcript.
+            With separate consent, compare what a proposal could mean. Keep a
+            question on the board until the room answers it.
           </p>
         </div>
       </section>
@@ -172,35 +172,39 @@
                 <p id="check"></p>
               </div>
             </article>
+            <button id="pinQuestion" type="button" hidden>Pin question</button>
             <div id="grounding" hidden>
               <p class="index">Source phrase</p>
               <blockquote id="sourcePhrase"></blockquote>
             </div>
             <p id="clarificationHint" hidden></p>
-            <div id="roomNote" hidden>
-              <div class="note-head">
-                <p class="index">Room’s wording</p>
-                <button id="clearRoomNote" type="button">Clear wording</button>
-              </div>
-              <p id="roomNoteText"></p>
+            <div class="follow-up">
+              <section id="followUp" aria-labelledby="followUpTitle" hidden>
+                <div class="note-head">
+                  <h3 id="followUpTitle" tabindex="-1">Pinned question</h3>
+                  <button id="removeFollowUp" type="button">Unpin question</button>
+                </div>
+                <p id="followUpSubject"></p>
+                <p id="followUpAnswer" hidden></p>
+              </section>
+              <form id="roomClarifier" hidden>
+                <label id="wordingLabel" for="roomWording">Add the room’s own wording</label>
+                <div class="wording-controls">
+                  <input
+                    id="roomWording"
+                    type="text"
+                    maxlength="220"
+                    autocomplete="off"
+                    aria-describedby="wordingPrivacy"
+                    required
+                  />
+                  <button id="saveWording" type="submit">Record wording</button>
+                </div>
+                <p id="wordingPrivacy">
+                  Recorded wording stays in this session. It’s visible when presenting but isn’t sent to a provider or included in the transcript.
+                </p>
+              </form>
             </div>
-            <form id="roomClarifier" hidden>
-              <label for="roomWording">Add the room’s own wording</label>
-              <div class="wording-controls">
-                <input
-                  id="roomWording"
-                  type="text"
-                  maxlength="220"
-                  autocomplete="off"
-                  aria-describedby="wordingPrivacy"
-                  required
-                />
-                <button type="submit">Record wording</button>
-              </div>
-              <p id="wordingPrivacy">
-                Stored only in this session. Visible when you present.
-              </p>
-            </form>
           </div>
         </section>
       </div>
@@ -214,8 +218,8 @@
       <h2 id="dialogTitle"></h2>
       <p id="dialogBody"></p>
       <div class="actions">
-        <button id="cancel" autofocus>Cancel</button
-        ><button id="agree" class="primary">Continue</button>
+        <button id="cancel">Cancel</button
+        ><button id="agree" class="primary"></button>
       </div>
     </dialog>
   </body>

@@ -1,7 +1,7 @@
 {
-  "name": "meeting-sketch",
-  "version": "0.4.0",
-  "description": "A local transcription desk for product conversations",
+  "name": "c-translate",
+  "version": "0.5.0",
+  "description": "A local transcript and clarification board for product conversations",
   "private": true,
   "type": "module",
   "license": "MIT",
